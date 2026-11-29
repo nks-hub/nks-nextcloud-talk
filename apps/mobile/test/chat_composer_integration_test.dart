@@ -57,8 +57,10 @@ part 'chat_composer_clipboard_offer_test.part.dart';
 part 'chat_composer_compact_reply_test.part.dart';
 part 'chat_composer_templates_test.part.dart';
 part 'chat_composer_draft_handoff_test.part.dart';
+part 'chat_composer_sticker_placement_test.part.dart';
 
 void main() {
+  _registerStickerPlacementTests();
   _registerGiphyGalleryTests();
   _registerDraftHandoffTests();
   _registerComposerFeatureTests();
@@ -431,9 +433,7 @@ Future<void> _pumpTransition(WidgetTester tester) async {
 }
 
 void _addHarnessTearDown(WidgetTester tester, _ComposerHarness harness) {
-  addTearDown(() async {
-    await tester.runAsync(harness.close);
-  });
+  addTearDown(() => tester.runAsync(harness.close));
 }
 
 Future<void> _unmountComposer(WidgetTester tester) async {
