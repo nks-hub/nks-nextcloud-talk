@@ -1,3 +1,4 @@
 "NSLocationWhenInUseUsageDescription" = "OwnTalk uses your current location only when you choose to share it in a conversation.";
 "NSFaceIDUsageDescription" = "OwnTalk uses Face ID to unlock your conversations when app lock is enabled.";
+"NSMotionUsageDescription" = "OwnTalk uses the tilt of your device to move highlights on shiny and puffy stickers.";
 "NSSpeechRecognitionUsageDescription" = "OwnTalk uses on-device speech recognition to transcribe a voice message you choose.";

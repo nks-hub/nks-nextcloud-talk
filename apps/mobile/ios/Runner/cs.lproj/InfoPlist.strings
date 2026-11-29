@@ -1,3 +1,4 @@
 "NSLocationWhenInUseUsageDescription" = "OwnTalk použije vaši aktuální polohu pouze tehdy, když ji sami sdílíte v konverzaci.";
 "NSFaceIDUsageDescription" = "OwnTalk používá Face ID k odemknutí vašich konverzací, když je zapnutý zámek aplikace.";
+"NSMotionUsageDescription" = "Podle náklonu zařízení OwnTalk posouvá odlesky na lesklých a plastických nálepkách.";
 "NSSpeechRecognitionUsageDescription" = "OwnTalk používá rozpoznávání řeči přímo v zařízení k přepisu hlasové zprávy, kterou vyberete.";

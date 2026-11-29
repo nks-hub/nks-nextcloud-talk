@@ -65,15 +65,3 @@ final class StickerTiltChannel: NSObject, FlutterStreamHandler {
     }
   }
 }
-
-[STDERR]
-<unknown>: warning: Running swift-format without input paths is deprecated and will be removed in the future.
-
-Please update your invocation to do either of the following:
-
-- Pass `-` to read from stdin (e.g., `cat MyFile.swift | swift-format -`).
-- Pass one or more paths to Swift source files or directories containing
-  Swift source files. When passing directories, make sure to include the
-  `--recursive` flag.
-
-For more information, use the `--help` option.

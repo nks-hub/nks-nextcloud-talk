@@ -55,6 +55,8 @@
 	<string>OwnTalk uses Face ID to unlock your conversations when app lock is enabled.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>OwnTalk needs microphone access to record voice messages.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>OwnTalk uses the tilt of your device to move highlights on shiny and puffy stickers.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>OwnTalk needs photo library access to attach a picture you pick to a message.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
