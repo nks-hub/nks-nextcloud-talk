@@ -299,7 +299,109 @@ class AppLocalizationsCs extends AppLocalizations {
   String get sendMessage => 'Odeslat zprávu';
 
   @override
-  String get emojiAndGifs => 'Emoji a GIFy';
+  String get emojiAndGifs => 'Emoji, GIFy a nálepky';
+
+  @override
+  String get stickerEditorTitle => 'Vytvořit nálepku';
+
+  @override
+  String get stickerSelectObject => 'Vybrat objekt';
+
+  @override
+  String get stickerAddMask => 'Přidat štětcem';
+
+  @override
+  String get stickerRemoveMask => 'Odebrat štětcem';
+
+  @override
+  String get stickerOutline => 'Bílý obrys';
+
+  @override
+  String get stickerCaption => 'Popisek';
+
+  @override
+  String get stickerSelectHint =>
+      'Klepni na objekt. Výběr můžeš opravit štětcem.';
+
+  @override
+  String get stickerImageError => 'Obrázek se nepodařilo otevřít.';
+
+  @override
+  String get stickerUseSelection => 'Použít nálepku';
+
+  @override
+  String get stickerUndo => 'Zpět o krok';
+
+  @override
+  String get stickerEditorPreview => 'Náhled nálepky';
+
+  @override
+  String get stickerRemovePlacement => 'Odlepit ze zprávy';
+
+  @override
+  String get stickerTab => 'Nálepky';
+
+  @override
+  String get stickerCreateFromGallery => 'Vytvořit z fotky';
+
+  @override
+  String get stickerMakeVariant => 'Upravit kopii';
+
+  @override
+  String get stickerRemoveConfirm => 'Odebrat tuto nálepku z tvojí sbírky?';
+
+  @override
+  String get stickerLibraryEmpty => 'Tady najdeš svoje nálepky.';
+
+  @override
+  String get stickerLibraryFailed => 'Sbírku nálepek se nepodařilo otevřít.';
+
+  @override
+  String get stickerLibraryFull =>
+      'Sbírka je plná. Uvolni místo odebráním nálepky.';
+
+  @override
+  String stickerItemLabel(int number) {
+    return 'Nálepka $number';
+  }
+
+  @override
+  String get stickerSave => 'Uložit do mých nálepek';
+
+  @override
+  String get stickerSaved => 'Uloženo do tvých nálepek';
+
+  @override
+  String get stickerPlace => 'Přilepit nálepku';
+
+  @override
+  String get stickerPlaceConfirm => 'Přilepit na zprávu';
+
+  @override
+  String get stickerSize => 'Velikost';
+
+  @override
+  String get stickerAngle => 'Otočení';
+
+  @override
+  String get stickerPlaceHint =>
+      'Přetáhni nálepku nebo klepni na místo, kam ji chceš dát.';
+
+  @override
+  String get stickerPlacementFailed =>
+      'Nálepku se nepodařilo přilepit. Pokud obrázková odpověď dorazila, můžeš ji přilepit z její nabídky.';
+
+  @override
+  String get stickerSendFailed => 'Nálepku se nepodařilo odeslat';
+
+  @override
+  String get stickerShowAgain => 'Znovu zobrazit nálepky';
+
+  @override
+  String get stickerEditPlacement => 'Upravit umístění nálepky';
+
+  @override
+  String get stickerReveal => 'Přečíst zprávu pod nálepkou';
 
   @override
   String get gifTab => 'GIFy';

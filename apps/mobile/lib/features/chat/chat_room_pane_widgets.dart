@@ -1,5 +1,12 @@
 part of 'chat_room_pane.dart';
 
+/// Talk's `roomType` for a one-to-one conversation.
+const int _oneToOneRoomType = 1;
+
+/// Keeps a desktop conversation readable without narrowing phones or split
+/// windows.
+const double _chatContentMaxWidth = 920;
+
 extension _ChatRoomPaneJumpLifecycle on _ChatRoomPaneState {
   void _updateJumpTarget(int? previousMessageId) {
     final target = widget.jumpToMessageId;

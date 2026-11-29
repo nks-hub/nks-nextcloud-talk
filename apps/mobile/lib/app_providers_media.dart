@@ -1,5 +1,18 @@
 part of 'app_providers.dart';
 
+final chatMediaRepositoryProvider = Provider<ChatMediaRepository>((ref) {
+  final client = ref.watch(certificateTrustGateProvider).createClient();
+  final repository = ChatMediaRepository(
+    ref.watch(credentialVaultProvider),
+    client: client,
+  );
+  ref.onDispose(() {
+    repository.close();
+    client.close();
+  });
+  return repository;
+});
+
 final chatAttachmentCacheMaintenanceFactoryProvider =
     Provider<ChatAttachmentCacheMaintenanceFactory>((ref) {
       return ChatAttachmentCacheHousekeeper.new;

@@ -296,7 +296,109 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sendMessage => 'Send message';
 
   @override
-  String get emojiAndGifs => 'Emoji and GIFs';
+  String get emojiAndGifs => 'Emoji, GIFs and stickers';
+
+  @override
+  String get stickerEditorTitle => 'Create sticker';
+
+  @override
+  String get stickerSelectObject => 'Select object';
+
+  @override
+  String get stickerAddMask => 'Brush in';
+
+  @override
+  String get stickerRemoveMask => 'Brush out';
+
+  @override
+  String get stickerOutline => 'White outline';
+
+  @override
+  String get stickerCaption => 'Caption';
+
+  @override
+  String get stickerSelectHint =>
+      'Tap an object. Use the brushes to refine your selection.';
+
+  @override
+  String get stickerImageError => 'This image could not be opened.';
+
+  @override
+  String get stickerUseSelection => 'Use sticker';
+
+  @override
+  String get stickerUndo => 'Undo';
+
+  @override
+  String get stickerEditorPreview => 'Preview sticker';
+
+  @override
+  String get stickerRemovePlacement => 'Remove from message';
+
+  @override
+  String get stickerTab => 'Stickers';
+
+  @override
+  String get stickerCreateFromGallery => 'Create from photo';
+
+  @override
+  String get stickerMakeVariant => 'Make a copy to edit';
+
+  @override
+  String get stickerRemoveConfirm =>
+      'Remove this sticker from your collection?';
+
+  @override
+  String get stickerLibraryEmpty => 'Your stickers will appear here.';
+
+  @override
+  String get stickerLibraryFailed => 'Could not open your stickers.';
+
+  @override
+  String get stickerLibraryFull =>
+      'Your sticker collection is full. Remove a sticker to make room.';
+
+  @override
+  String stickerItemLabel(int number) {
+    return 'Sticker $number';
+  }
+
+  @override
+  String get stickerSave => 'Save to my stickers';
+
+  @override
+  String get stickerSaved => 'Saved to your stickers';
+
+  @override
+  String get stickerPlace => 'Place a sticker';
+
+  @override
+  String get stickerPlaceConfirm => 'Place on message';
+
+  @override
+  String get stickerSize => 'Size';
+
+  @override
+  String get stickerAngle => 'Rotation';
+
+  @override
+  String get stickerPlaceHint => 'Drag the sticker or tap where you want it.';
+
+  @override
+  String get stickerPlacementFailed =>
+      'Could not place the sticker. If the image reply has arrived, open its menu to place it again.';
+
+  @override
+  String get stickerSendFailed => 'Could not send sticker';
+
+  @override
+  String get stickerShowAgain => 'Show stickers again';
+
+  @override
+  String get stickerEditPlacement => 'Adjust sticker placement';
+
+  @override
+  String get stickerReveal => 'Read the message under the sticker';
 
   @override
   String get gifTab => 'GIFs';

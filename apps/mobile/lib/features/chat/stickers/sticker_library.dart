@@ -112,7 +112,10 @@ final class StickerLibrary extends ChangeNotifier {
     });
   }
 
-  static Future<void> _validate(Uint8List png) async {
+  static void checkPngHeader(Uint8List png) {
+    if (png.length < 33 || png.length > maxItemBytes) {
+      throw const FormatException('Invalid sticker size');
+    }
     if (!listEquals(png.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]) ||
         !listEquals(png.sublist(12, 16), [73, 72, 68, 82])) {
       throw const FormatException('Expected a PNG sticker');
@@ -126,6 +129,10 @@ final class StickerLibrary extends ChangeNotifier {
         height > maxDimension) {
       throw const FormatException('Invalid sticker dimensions');
     }
+  }
+
+  static Future<void> _validate(Uint8List png) async {
+    checkPngHeader(png);
     ui.Codec? codec;
     try {
       codec = await ui.instantiateImageCodec(png);

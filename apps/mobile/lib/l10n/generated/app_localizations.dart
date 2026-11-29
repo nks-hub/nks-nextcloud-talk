@@ -599,8 +599,200 @@ abstract class AppLocalizations {
   /// No description provided for @emojiAndGifs.
   ///
   /// In en, this message translates to:
-  /// **'Emoji and GIFs'**
+  /// **'Emoji, GIFs and stickers'**
   String get emojiAndGifs;
+
+  /// No description provided for @stickerEditorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create sticker'**
+  String get stickerEditorTitle;
+
+  /// No description provided for @stickerSelectObject.
+  ///
+  /// In en, this message translates to:
+  /// **'Select object'**
+  String get stickerSelectObject;
+
+  /// No description provided for @stickerAddMask.
+  ///
+  /// In en, this message translates to:
+  /// **'Brush in'**
+  String get stickerAddMask;
+
+  /// No description provided for @stickerRemoveMask.
+  ///
+  /// In en, this message translates to:
+  /// **'Brush out'**
+  String get stickerRemoveMask;
+
+  /// No description provided for @stickerOutline.
+  ///
+  /// In en, this message translates to:
+  /// **'White outline'**
+  String get stickerOutline;
+
+  /// No description provided for @stickerCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'Caption'**
+  String get stickerCaption;
+
+  /// No description provided for @stickerSelectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap an object. Use the brushes to refine your selection.'**
+  String get stickerSelectHint;
+
+  /// No description provided for @stickerImageError.
+  ///
+  /// In en, this message translates to:
+  /// **'This image could not be opened.'**
+  String get stickerImageError;
+
+  /// No description provided for @stickerUseSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Use sticker'**
+  String get stickerUseSelection;
+
+  /// No description provided for @stickerUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get stickerUndo;
+
+  /// No description provided for @stickerEditorPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview sticker'**
+  String get stickerEditorPreview;
+
+  /// No description provided for @stickerRemovePlacement.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from message'**
+  String get stickerRemovePlacement;
+
+  /// No description provided for @stickerTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Stickers'**
+  String get stickerTab;
+
+  /// No description provided for @stickerCreateFromGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Create from photo'**
+  String get stickerCreateFromGallery;
+
+  /// No description provided for @stickerMakeVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a copy to edit'**
+  String get stickerMakeVariant;
+
+  /// No description provided for @stickerRemoveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this sticker from your collection?'**
+  String get stickerRemoveConfirm;
+
+  /// No description provided for @stickerLibraryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Your stickers will appear here.'**
+  String get stickerLibraryEmpty;
+
+  /// No description provided for @stickerLibraryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open your stickers.'**
+  String get stickerLibraryFailed;
+
+  /// No description provided for @stickerLibraryFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sticker collection is full. Remove a sticker to make room.'**
+  String get stickerLibraryFull;
+
+  /// No description provided for @stickerItemLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sticker {number}'**
+  String stickerItemLabel(int number);
+
+  /// No description provided for @stickerSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to my stickers'**
+  String get stickerSave;
+
+  /// No description provided for @stickerSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to your stickers'**
+  String get stickerSaved;
+
+  /// No description provided for @stickerPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Place a sticker'**
+  String get stickerPlace;
+
+  /// No description provided for @stickerPlaceConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Place on message'**
+  String get stickerPlaceConfirm;
+
+  /// No description provided for @stickerSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get stickerSize;
+
+  /// No description provided for @stickerAngle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotation'**
+  String get stickerAngle;
+
+  /// No description provided for @stickerPlaceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the sticker or tap where you want it.'**
+  String get stickerPlaceHint;
+
+  /// No description provided for @stickerPlacementFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not place the sticker. If the image reply has arrived, open its menu to place it again.'**
+  String get stickerPlacementFailed;
+
+  /// No description provided for @stickerSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not send sticker'**
+  String get stickerSendFailed;
+
+  /// No description provided for @stickerShowAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Show stickers again'**
+  String get stickerShowAgain;
+
+  /// No description provided for @stickerEditPlacement.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust sticker placement'**
+  String get stickerEditPlacement;
+
+  /// No description provided for @stickerReveal.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the message under the sticker'**
+  String get stickerReveal;
 
   /// No description provided for @gifTab.
   ///

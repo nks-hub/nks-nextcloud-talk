@@ -45,11 +45,16 @@ import 'package:nextcloudtalk/network/nextcloud_api.dart';
 import 'package:talk_protocol/talk_protocol.dart';
 
 import 'owntalk_extensions_test_support.dart';
+import 'package:nextcloudtalk/features/chat/stickers/sticker_attachment.dart';
+import 'package:nextcloudtalk/features/chat/stickers/sticker_library.dart';
+import 'package:nextcloudtalk/features/chat/stickers/sticker_surface.dart';
+import 'clipboard_image_test_support.dart' show tinyPng;
 import 'test_support.dart';
 import 'pending_attachment_fixture.dart';
 
 part 'chat_room_pane_desktop_input.part.dart';
 part 'chat_room_pane_interactions.part.dart';
+part 'chat_room_sticker_actions.part.dart';
 part 'chat_room_pane_poll_menu.part.dart';
 part 'chat_room_pane_quick_emoji.part.dart';
 part 'chat_room_pane_rendering.part.dart';
@@ -135,6 +140,7 @@ void main({bool imagesOnly = false, bool albumsOnly = false}) {
   }
 
   if (!imagesOnly) {
+    _registerStickerActionTests();
     _registerChatRoomPaneDesktopInputTests();
     _registerChatRoomPaneRenderingTests();
     _registerChatRoomPaneWallpaperTests();

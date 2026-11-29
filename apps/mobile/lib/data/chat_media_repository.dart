@@ -745,6 +745,21 @@ final class _MediaRequest {
   }
 }
 
+Uri chatDavFileUri(StoredAccount account, DavRelativePath path) {
+  final server = ServerBase.parse(account.serverUrl).uri;
+  final user = DavUserId.parse(account.loginName);
+  return server.replace(
+    pathSegments: [
+      ...server.pathSegments.where((segment) => segment.isNotEmpty),
+      'remote.php',
+      'dav',
+      'files',
+      user.value,
+      ...path.segments,
+    ],
+  );
+}
+
 bool _isAllowedOriginalUri(ServerBase server, String loginName, Uri uri) {
   if (!server.hasSameOrigin(uri) ||
       uri.userInfo.isNotEmpty ||

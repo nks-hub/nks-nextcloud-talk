@@ -195,7 +195,7 @@ final class _MessageBubble extends StatelessWidget {
             onOpenParent: onJumpToMessage,
           ),
     );
-    final surface = AnimatedContainer(
+    final bubbleContent = AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOut,
       decoration: BoxDecoration(
@@ -265,6 +265,14 @@ final class _MessageBubble extends StatelessWidget {
         ),
       ),
     );
+    final surface = message.deleted || message.messageId <= 0
+        ? bubbleContent
+        : StickerBubbleSurface(
+            account: account,
+            room: conversation.token,
+            target: message.messageId,
+            child: bubbleContent,
+          );
     // One message per line when a selection runs across several of them;
     // the avatar initials, the clock and the buttons stay out of the copy.
     final bubble = ChatSelectionJoin(

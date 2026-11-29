@@ -36,6 +36,26 @@ final class _ChatAttachment extends ConsumerWidget {
       mimeType,
     );
     final originalUri = attachment?.uri;
+    if (originalUri != null && isStickerFile(name, mimeType)) {
+      return ChatStickerAttachment(
+        key: ValueKey((account.id, messageId, index, originalUri)),
+        account: account,
+        uri: originalUri,
+        onOpen:
+            onOpenImage ??
+            () => unawaited(
+              showAuthenticatedImageViewer(
+                context,
+                account: account,
+                previewUri: originalUri,
+                originalUri: originalUri,
+                originalContentType: 'image/png',
+                imageName: name,
+                repository: ref.read(chatMediaRepositoryProvider),
+              ),
+            ),
+      );
+    }
     final voiceUri = mimeType?.startsWith('audio/') == true
         ? originalUri
         : null;
@@ -396,28 +416,15 @@ _DavAttachment? _davAttachment(
   if (raw is! String) {
     return null;
   }
-  final DavRelativePath path;
-  final DavUserId user;
   try {
-    path = DavRelativePath.parse(raw);
-    user = DavUserId.parse(account.loginName);
+    final path = DavRelativePath.parse(raw);
+    return _DavAttachment(
+      uri: chatDavFileUri(account, path),
+      vCardPath: path.segments.last.toLowerCase().endsWith('.vcf'),
+    );
   } on TalkProtocolException {
     return null;
   }
-  final server = ServerBase.parse(account.serverUrl);
-  return _DavAttachment(
-    uri: server.uri.replace(
-      pathSegments: [
-        ...server.uri.pathSegments.where((segment) => segment.isNotEmpty),
-        'remote.php',
-        'dav',
-        'files',
-        user.value,
-        ...path.segments,
-      ],
-    ),
-    vCardPath: path.segments.last.toLowerCase().endsWith('.vcf'),
-  );
 }
 
 /// Bounds every inline image bubble fits into.

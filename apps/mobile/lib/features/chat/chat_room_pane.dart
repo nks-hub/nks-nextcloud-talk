@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -49,6 +50,10 @@ import '../owntalk_extensions/checklist_widget.dart';
 import '../owntalk_extensions/owntalk_extensions_service.dart';
 import 'composer/message_collections.dart';
 import 'composer/draft_handoff.dart';
+import 'stickers/sticker_placement_delivery.dart';
+import 'stickers/sticker_editor.dart';
+import 'stickers/sticker_library_panel.dart';
+import 'stickers/sticker_surface.dart';
 import '../owntalk_extensions/owntalk_room_extras.dart';
 import 'chat_pin_reminder_schedule.dart';
 import 'chat_message_content.dart';
@@ -95,6 +100,7 @@ import 'composer/reply_templates.dart';
 export 'chat_thread_context.dart';
 
 part 'chat_room_pane_actions.dart';
+part 'chat_room_pane_stickers.dart';
 part 'chat_room_pane_reminders.dart';
 part 'chat_room_pane_attachment_menu.dart';
 part 'chat_room_pane_composer.dart';
@@ -111,13 +117,6 @@ part 'chat_room_pane_timeline.dart';
 part 'chat_room_pane_bubbles.dart';
 part 'chat_room_pane_typing.dart';
 part 'chat_room_pane_widgets.dart';
-
-/// Talk's `roomType` for a one-to-one conversation.
-const int _oneToOneRoomType = 1;
-
-/// Keeps a desktop conversation readable without narrowing phones or split
-/// windows.
-const double _chatContentMaxWidth = 920;
 
 final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
     with WidgetsBindingObserver, _ChatRoomDraftState {
@@ -166,6 +165,7 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
   final FocusNode _composerFocusNode = FocusNode();
   int _composerFocusGeneration = 0;
   bool _emojiPickerOpen = false;
+  bool _stickerSubmitting = false;
   final _expressionPaneKey = GlobalKey();
   bool _emojiPickerPending = false;
   ui.FlutterView? _view;

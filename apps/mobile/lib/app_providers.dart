@@ -46,6 +46,8 @@ import 'features/calls/call_signaling_session.dart';
 import 'features/calls/call_system_screen.dart';
 import 'features/calls/call_telecom.dart';
 import 'features/calls/call_transport_service.dart';
+import 'features/chat/stickers/sticker_library.dart';
+import 'features/chat/stickers/sticker_placement_delivery.dart';
 import 'features/chat/attachment_runtime_owner.dart';
 import 'features/chat/attachment_service.dart';
 import 'features/chat/attachment_transfer_keep_alive.dart';
@@ -261,19 +263,6 @@ final certificateTrustGateProvider = Provider<CertificateTrustGate>((ref) {
       ref.read(certificateEncounterProvider.notifier).state = encounter;
     },
   );
-});
-
-final chatMediaRepositoryProvider = Provider<ChatMediaRepository>((ref) {
-  final client = ref.watch(certificateTrustGateProvider).createClient();
-  final repository = ChatMediaRepository(
-    ref.watch(credentialVaultProvider),
-    client: client,
-  );
-  ref.onDispose(() {
-    repository.close();
-    client.close();
-  });
-  return repository;
 });
 
 final nextcloudApiProvider = Provider<HttpNextcloudApi>((ref) {

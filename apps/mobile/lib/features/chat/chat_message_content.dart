@@ -24,6 +24,7 @@ import '../../l10n/generated/app_localizations.dart';
 import 'chat_context_menu.dart';
 import 'chat_selection.dart';
 import 'emoji_only_message.dart';
+import 'stickers/sticker_attachment.dart';
 import 'voice_duration.dart';
 import 'voice_waveform.dart';
 import 'location_map.dart';
@@ -171,12 +172,16 @@ final class ChatMessageContent extends StatelessWidget {
     final imageOnly =
         attachments.length == 1 &&
         parsed.message.trim() == '{${attachments.single.key}}' &&
-        _previewUri(
-              account,
-              attachments.single.value,
+        (isStickerFile(
+              attachments.single.value.name ?? '',
               _mimeType(attachments.single.value),
-            ) !=
-            null;
+            ) ||
+            _previewUri(
+                  account,
+                  attachments.single.value,
+                  _mimeType(attachments.single.value),
+                ) !=
+                null);
     final checklist = parsed.deleted || parsed.systemMessage.isNotEmpty
         ? null
         : checklistLines(parsed.message);
