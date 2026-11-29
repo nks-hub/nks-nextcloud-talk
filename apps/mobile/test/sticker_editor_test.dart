@@ -85,6 +85,63 @@ void main() {
   );
 
   testWidgets(
+    'dragging a box from the background selects the enclosed object; cancelling a drag keeps the mask',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 780);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      Uint8List? result;
+      await _open(tester, (png) => result = png);
+      final area = tester
+          .getRect(find.byKey(const Key('sticker-canvas')))
+          .deflate(6);
+      final frame = Alignment.center.inscribe(
+        applyBoxFit(BoxFit.contain, const Size(30, 24), area.size).destination,
+        area,
+      );
+      Offset point(double x, double y) => Offset(
+        frame.left + x / 30 * frame.width,
+        frame.top + y / 24 * frame.height,
+      );
+      final use = find.widgetWithText(FilledButton, 'Use sticker');
+      bool enabled() => tester.widget<FilledButton>(use).onPressed != null;
+      final cancel = await tester.startGesture(point(5, 3));
+      await cancel.moveTo(point(23, 21));
+      await tester.pump();
+      await cancel.cancel();
+      await tester.pump();
+      expect(enabled(), false);
+
+      final drag = await tester.startGesture(point(23, 21));
+      await drag.moveTo(point(5, 3));
+      await tester.pump();
+      expect(enabled(), false);
+      await drag.up();
+      await _awaitState(tester, enabled);
+      await tester.tap(use);
+      await _awaitState(tester, () => result != null);
+      final rendered = (await tester.runAsync(
+        () => StickerSource.decode(result!, isSticker: true),
+      ))!;
+      addTearDown(rendered.image.dispose);
+      var red = 0, background = 0;
+      final pixels = rendered.mask.pixels;
+      for (var i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] < 200) continue;
+        if (pixels[i] > pixels[i + 1]) {
+          red++;
+        } else {
+          background++;
+        }
+      }
+      expect(red, greaterThan(10000));
+      expect(background, lessThan(red * .02));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'editing an existing sticker can be cancelled without changing its bytes',
     (tester) async {
       bool returned = false;

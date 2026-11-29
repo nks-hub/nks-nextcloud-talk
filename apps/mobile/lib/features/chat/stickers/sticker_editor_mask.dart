@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'sticker_editor_region.dart';
+
 /// An editable coverage mask. The input image's own alpha is always retained.
 final class StickerMask {
   StickerMask(this.width, this.height, this.pixels, {required bool selectAll})
@@ -98,6 +100,10 @@ final class StickerMask {
   }
 
   double get brushRadius => math.max(1.0, math.min(width, height) * .038);
+
+  void selectBox(int x0, int y0, int x1, int y1) {
+    coverage = boxedStickerRegion(pixels, width, height, x0, y0, x1, y1);
+  }
 
   void stroke(
     double x0,

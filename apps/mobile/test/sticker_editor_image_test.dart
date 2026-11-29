@@ -10,6 +10,44 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'box follows a two-color subject and leaves adjacent objects and transparent holes out',
+    () {
+      const w = 110, h = 74;
+      final pixels = Uint8List(w * h * 4);
+      final expected = <int>{};
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final p = y * w + x;
+          final body =
+              (x - 42) * (x - 42) / 576 + (y - 38) * (y - 38) / 400 < 1;
+          final neighbor = (x - 77) * (x - 77) + (y - 44) * (y - 44) < 100;
+          final hole = (x - 44) * (x - 44) + (y - 31) * (y - 31) < 20;
+          final colored = body || neighbor;
+          pixels[p * 4] = colored ? (y < 35 ? 223 : 160) : 34;
+          pixels[p * 4 + 1] = colored ? 91 : 60;
+          pixels[p * 4 + 2] = colored ? 22 : 82;
+          pixels[p * 4 + 3] = hole ? 0 : 255;
+          if (body && !hole) expected.add(p);
+        }
+      }
+      final mask = StickerMask(w, h, pixels, selectAll: false)
+        ..selectBox(69, 62, 15, 14);
+      final selected = {
+        for (var i = 0; i < w * h; i++)
+          if (mask.coverage[i] > 0) i,
+      };
+      expect(
+        selected.intersection(expected).length /
+            selected.union(expected).length,
+        greaterThan(.95),
+      );
+      expect(mask.coverage[31 * w + 44], 0);
+      expect(mask.coverage[44 * w + 76], 0);
+      expect(mask.coverage[15 * w + 16], 0);
+    },
+  );
+
+  test(
     'touch follows the connected subject across its inner color boundary',
     () {
       const w = 23, h = 15;

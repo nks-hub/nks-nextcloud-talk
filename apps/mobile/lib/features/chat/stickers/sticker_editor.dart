@@ -24,8 +24,14 @@ Future<Uint8List?> editSticker(
 
 enum _Tool { select, add, remove }
 
-Uint8List _pickRegion(({StickerMask mask, int x, int y}) request) {
-  request.mask.selectAt(request.x, request.y);
+Uint8List _pickRegion(
+  ({StickerMask mask, int x, int y, (int, int)? corner}) request,
+) {
+  if (request.corner case (final x1, final y1)) {
+    request.mask.selectBox(request.x, request.y, x1, y1);
+  } else {
+    request.mask.selectAt(request.x, request.y);
+  }
   return request.mask.coverage;
 }
 
@@ -46,6 +52,8 @@ class _StickerEditorState extends State<_StickerEditor> {
   _Tool _tool = _Tool.select;
   int? _pointer;
   Offset? _last;
+  Offset? _selectionOrigin;
+  Rect? _selectionBox;
   bool _outline = false, _busy = false, _rendering = false, _failed = false;
   bool _preview = false;
   int _revision = 0;
@@ -124,14 +132,21 @@ class _StickerEditorState extends State<_StickerEditor> {
     unawaited(_refresh());
   }
 
-  Future<void> _select(Offset point) async {
+  Future<void> _select(Offset point, {Offset? corner}) async {
     final mask = _source!.mask;
     final x = point.dx.floor(), y = point.dy.floor();
-    if (mask.pixels[(y * mask.width + x) * 4 + 3] == 0) return;
+    if (corner == null && mask.pixels[(y * mask.width + x) * 4 + 3] == 0) {
+      return;
+    }
     _remember();
     setState(() => _busy = true);
     try {
-      final result = await compute(_pickRegion, (mask: mask, x: x, y: y));
+      final result = await compute(_pickRegion, (
+        mask: mask,
+        x: x,
+        y: y,
+        corner: corner == null ? null : (corner.dx.floor(), corner.dy.floor()),
+      ));
       if (!mounted) return;
       mask.coverage = result;
       await _refresh();
@@ -207,8 +222,7 @@ class _StickerEditorState extends State<_StickerEditor> {
             applyBoxFit(BoxFit.contain, dimensions, inner.size).destination,
             inner,
           );
-          Offset? map(Offset location) {
-            if (!frame.contains(location)) return null;
+          Offset map(Offset location) {
             return Offset(
               ((location.dx - frame.left) * dimensions.width / frame.width)
                   .clamp(0.0, dimensions.width - .001),
@@ -217,11 +231,18 @@ class _StickerEditorState extends State<_StickerEditor> {
             );
           }
 
+          Rect? selectionBox(Offset start, Offset end) {
+            final box = Rect.fromPoints(start, end).intersect(frame);
+            return box.shortestSide >= 8 ? box : null;
+          }
+
           void end(int pointer) {
             if (_pointer == pointer) {
               setState(() {
                 _pointer = null;
                 _last = null;
+                _selectionOrigin = null;
+                _selectionBox = null;
               });
             }
           }
@@ -233,28 +254,47 @@ class _StickerEditorState extends State<_StickerEditor> {
               key: const Key('sticker-canvas'),
               behavior: HitTestBehavior.opaque,
               onPointerDown: (e) {
-                final p = map(e.localPosition);
-                if (_preview) return;
-                if (_busy || _pointer != null || p == null) return;
+                if (_preview ||
+                    _busy ||
+                    _pointer != null ||
+                    !frame.contains(e.localPosition)) {
+                  return;
+                }
                 FocusManager.instance.primaryFocus?.unfocus();
+                _pointer = e.pointer;
                 if (_tool == _Tool.select) {
-                  unawaited(_select(p));
+                  _selectionOrigin = e.localPosition;
                   return;
                 }
                 _remember();
-                _pointer = e.pointer;
-                _brush(p);
+                _brush(map(e.localPosition));
               },
               onPointerMove: (e) {
                 if (_pointer != e.pointer) return;
-                final p = map(e.localPosition);
-                if (p == null) {
+                if (_selectionOrigin case final start?) {
+                  final box = selectionBox(start, e.localPosition);
+                  if (_selectionBox != box) setState(() => _selectionBox = box);
+                  return;
+                }
+                if (!frame.contains(e.localPosition)) {
                   _last = null;
                 } else {
-                  _brush(p);
+                  _brush(map(e.localPosition));
                 }
               },
-              onPointerUp: (e) => end(e.pointer),
+              onPointerUp: (e) {
+                if (_pointer != e.pointer) return;
+                final start = _selectionOrigin;
+                end(e.pointer);
+                if (start == null) return;
+                final box = selectionBox(start, e.localPosition);
+                unawaited(
+                  _select(
+                    map(start),
+                    corner: box == null ? null : map(e.localPosition),
+                  ),
+                );
+              },
               onPointerCancel: (e) => end(e.pointer),
               child: CustomPaint(
                 painter: _MaskPainter(
@@ -268,6 +308,7 @@ class _StickerEditorState extends State<_StickerEditor> {
                   widget.isSticker && _history.isEmpty,
                   Theme.of(context).colorScheme.surfaceContainer,
                   Theme.of(context).colorScheme.surfaceContainerHighest,
+                  _selectionBox,
                 ),
                 child: const SizedBox.expand(),
               ),
@@ -446,6 +487,7 @@ class _MaskPainter extends CustomPainter {
     this.preserveCanvas,
     this.background,
     this.check,
+    this.selectionBox,
   );
   final StickerSource source;
   final StickerLayer? layer;
@@ -455,6 +497,7 @@ class _MaskPainter extends CustomPainter {
   final String caption;
   final TextDirection direction;
   final Color background, check;
+  final Rect? selectionBox;
   @override
   void paint(Canvas canvas, Size size) {
     final tile = Paint()..color = check;
@@ -504,6 +547,21 @@ class _MaskPainter extends CustomPainter {
     if (layer case final cutout?) {
       paintStickerLayer(canvas, cutout, from, frame, outline ? 4 : 0);
     }
+    if (selectionBox case final box?) {
+      final border = Paint()..style = PaintingStyle.stroke;
+      canvas.drawRect(
+        box,
+        border
+          ..color = const Color(0x99000000)
+          ..strokeWidth = 4,
+      );
+      canvas.drawRect(
+        box,
+        border
+          ..color = Colors.white
+          ..strokeWidth = 2,
+      );
+    }
     canvas.restore();
   }
 
@@ -512,6 +570,7 @@ class _MaskPainter extends CustomPainter {
       source != old.source ||
       layer != old.layer ||
       frame != old.frame ||
+      selectionBox != old.selectionBox ||
       outline != old.outline ||
       background != old.background ||
       check != old.check ||
