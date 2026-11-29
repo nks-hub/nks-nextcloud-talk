@@ -602,6 +602,72 @@ abstract class AppLocalizations {
   /// **'Emoji, GIFs and stickers'**
   String get emojiAndGifs;
 
+  /// No description provided for @stickerMessageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sticker'**
+  String get stickerMessageLabel;
+
+  /// No description provided for @stickerUseInMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Use in message'**
+  String get stickerUseInMessage;
+
+  /// No description provided for @stickerCutoutStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Cutout'**
+  String get stickerCutoutStep;
+
+  /// No description provided for @stickerRemoveBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove background'**
+  String get stickerRemoveBackground;
+
+  /// No description provided for @stickerFindingSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding the subject…'**
+  String get stickerFindingSubject;
+
+  /// No description provided for @stickerManualCutoutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the object or use a brush to cut it out.'**
+  String get stickerManualCutoutHint;
+
+  /// No description provided for @stickerContinueToEffects.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to effects'**
+  String get stickerContinueToEffects;
+
+  /// No description provided for @stickerAddOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a sticker'**
+  String get stickerAddOwn;
+
+  /// No description provided for @stickerImportFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Import a finished sticker'**
+  String get stickerImportFile;
+
+  /// No description provided for @stickerImportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'PNG, APNG, WebP or GIF'**
+  String get stickerImportHint;
+
+  /// No description provided for @stickerImportError.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a PNG, WebP or GIF up to 24 MB. Animations can have up to 32 frames.'**
+  String get stickerImportError;
+
   /// No description provided for @stickerEditorTitle.
   ///
   /// In en, this message translates to:
@@ -710,6 +776,12 @@ abstract class AppLocalizations {
   /// **'Sender details unavailable'**
   String get stickerDetailsUnavailable;
 
+  /// No description provided for @stickerLayerGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This sticker has been removed from the message.'**
+  String get stickerLayerGone;
+
   /// No description provided for @stickerRemoveFromMessage.
   ///
   /// In en, this message translates to:
@@ -775,6 +847,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Preview sticker'**
   String get stickerEditorPreview;
+
+  /// No description provided for @stickerRemoveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove the sticker from the message.'**
+  String get stickerRemoveFailed;
+
+  /// No description provided for @stickerDragOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag a sticker onto a message.'**
+  String get stickerDragOnlyHint;
 
   /// No description provided for @stickerRemovePlacement.
   ///
@@ -875,7 +959,7 @@ abstract class AppLocalizations {
   /// No description provided for @stickerPlacementFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not place the sticker. If the image reply has arrived, open its menu to place it again.'**
+  /// **'Could not place the sticker.'**
   String get stickerPlacementFailed;
 
   /// No description provided for @stickerSendFailed.

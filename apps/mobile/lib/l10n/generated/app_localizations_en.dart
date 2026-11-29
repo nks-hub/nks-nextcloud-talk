@@ -299,6 +299,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emojiAndGifs => 'Emoji, GIFs and stickers';
 
   @override
+  String get stickerMessageLabel => 'Sticker';
+
+  @override
+  String get stickerUseInMessage => 'Use in message';
+
+  @override
+  String get stickerCutoutStep => 'Cutout';
+
+  @override
+  String get stickerRemoveBackground => 'Remove background';
+
+  @override
+  String get stickerFindingSubject => 'Finding the subject…';
+
+  @override
+  String get stickerManualCutoutHint =>
+      'Tap the object or use a brush to cut it out.';
+
+  @override
+  String get stickerContinueToEffects => 'Continue to effects';
+
+  @override
+  String get stickerAddOwn => 'Add a sticker';
+
+  @override
+  String get stickerImportFile => 'Import a finished sticker';
+
+  @override
+  String get stickerImportHint => 'PNG, APNG, WebP or GIF';
+
+  @override
+  String get stickerImportError =>
+      'Choose a PNG, WebP or GIF up to 24 MB. Animations can have up to 32 frames.';
+
+  @override
   String get stickerEditorTitle => 'Create sticker';
 
   @override
@@ -355,6 +390,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stickerDetailsUnavailable => 'Sender details unavailable';
 
   @override
+  String get stickerLayerGone =>
+      'This sticker has been removed from the message.';
+
+  @override
   String get stickerRemoveFromMessage => 'Remove sticker from message';
 
   @override
@@ -388,6 +427,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stickerEditorPreview => 'Preview sticker';
+
+  @override
+  String get stickerRemoveFailed =>
+      'Could not remove the sticker from the message.';
+
+  @override
+  String get stickerDragOnlyHint => 'Drag a sticker onto a message.';
 
   @override
   String get stickerRemovePlacement => 'Remove from message';
@@ -442,8 +488,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stickerPlaceHint => 'Drag the sticker or tap where you want it.';
 
   @override
-  String get stickerPlacementFailed =>
-      'Could not place the sticker. If the image reply has arrived, open its menu to place it again.';
+  String get stickerPlacementFailed => 'Could not place the sticker.';
 
   @override
   String get stickerSendFailed => 'Could not send sticker';

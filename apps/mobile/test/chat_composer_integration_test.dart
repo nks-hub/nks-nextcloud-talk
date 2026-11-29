@@ -36,6 +36,8 @@ import 'package:nextcloudtalk/features/chat/emoji_only_message.dart';
 import 'package:nextcloudtalk/features/chat/location_share_service.dart';
 import 'package:nextcloudtalk/features/chat/quick_emoji_hold_button.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_library.dart';
+import 'package:nextcloudtalk/features/chat/stickers/sticker_creation.dart';
+import 'package:nextcloudtalk/features/chat/stickers/sticker_attachment.dart';
 import 'package:nextcloudtalk/features/owntalk_extensions/owntalk_room_extras.dart';
 import 'package:nextcloudtalk/features/owntalk_extensions/owntalk_settings_store.dart';
 import 'package:nextcloudtalk/network/attachment_transport.dart';
@@ -58,10 +60,12 @@ part 'chat_composer_compact_reply_test.part.dart';
 part 'chat_composer_templates_test.part.dart';
 part 'chat_composer_draft_handoff_test.part.dart';
 part 'chat_composer_sticker_placement_test.part.dart';
+part 'chat_composer_sticker_creation_test.part.dart';
 part 'chat_composer_attachment_capabilities.part.dart';
 
 void main({bool stickersOnly = false}) {
   _registerStickerPlacementTests();
+  _registerStickerCreationTests();
   if (stickersOnly) return;
   _registerGiphyGalleryTests();
   _registerDraftHandoffTests();

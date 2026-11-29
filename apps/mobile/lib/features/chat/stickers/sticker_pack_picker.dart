@@ -329,7 +329,7 @@ class _EmojiStickerPackState extends State<_EmojiStickerPack> {
                     ),
                   ),
                 );
-                final drop = select == null ? null : widget.onDrop;
+                final drop = widget.onDrop;
                 return drop == null
                     ? tile
                     : StickerDragSource(

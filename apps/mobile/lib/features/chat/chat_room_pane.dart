@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -50,8 +49,10 @@ import '../owntalk_extensions/checklist_widget.dart';
 import '../owntalk_extensions/owntalk_extensions_service.dart';
 import 'composer/message_collections.dart';
 import 'composer/draft_handoff.dart';
-import 'stickers/sticker_placement_delivery.dart';
 import 'stickers/sticker_editor.dart';
+import 'stickers/sticker_attachment.dart';
+import 'stickers/sticker_creation.dart';
+import 'stickers/sticker_import.dart';
 import 'stickers/sticker_library_panel.dart';
 import 'stickers/sticker_pack_picker.dart';
 import 'stickers/sticker_image.dart';
@@ -560,32 +561,6 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
     });
   }
 
-  /// Dragging a selection out of a message is what every other desktop chat
-  /// client does; on touch the same gesture opens the message actions, so it
-  /// stays off there. One region above the whole timeline, not one inside
-  /// each bubble: a region nested under the bubble sits deeper in the gesture
-  /// arena and beats the bubble's long press, which kills the actions sheet.
-  Widget _pointerSelectable(Widget timeline) {
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.macOS ||
-      TargetPlatform.windows ||
-      TargetPlatform.linux => ChatContextMenuArea(
-        collector: _contextMenu,
-        forwardFile: (path) => unawaited(_forwardMessage('', filePath: path)),
-        child: SelectionArea(
-          // The message's own right-click menu offers the selection; the
-          // region's toolbar would open a second menu on top of it.
-          contextMenuBuilder: (_, _) => const SizedBox.shrink(),
-          onSelectionChanged: (content) => _selectedText = content?.plainText,
-          child: timeline,
-        ),
-      ),
-      TargetPlatform.android ||
-      TargetPlatform.iOS ||
-      TargetPlatform.fuchsia => timeline,
-    };
-  }
-
   /// A message announcing a shared-appearance change, from anyone including
   /// this user's other devices, makes the room re-read the shared settings.
   /// Deferred past the frame: the re-read moves another provider's state.
@@ -1070,7 +1045,8 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
               ? const Center(child: CircularProgressIndicator())
               : Stack(
                   children: [
-                    _pointerSelectable(
+                    _stickerTimeline(
+                      fileAttachmentSupported && !readOnly,
                       _ChatTimeline(
                         readerIsActive: _readerIsActive,
                         cache: _timelineCache,

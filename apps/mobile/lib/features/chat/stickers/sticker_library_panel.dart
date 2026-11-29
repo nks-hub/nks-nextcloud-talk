@@ -165,31 +165,30 @@ final class _StickerLibraryPanelState extends State<StickerLibraryPanel> {
                   ),
                 ),
               ),
-            if (widget.onCreate case final create?)
-              SliverToBoxAdapter(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 6),
-                    child: TextButton.icon(
-                      key: const Key('sticker-create'),
-                      onPressed: _busy ? null : () => _run(create),
-                      icon: const Icon(Icons.add_photo_alternate_outlined),
-                      label: Text(strings.stickerCreateFromGallery),
-                    ),
-                  ),
-                ),
-              ),
             if (entries.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      strings.stickerLibraryEmpty,
-                      textAlign: TextAlign.center,
-                    ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (widget.onCreate case final create?)
+                        FilledButton.tonalIcon(
+                          key: const Key('sticker-create'),
+                          onPressed: _busy ? null : () => _run(create),
+                          icon: const Icon(Icons.add),
+                          label: Text(strings.stickerAddOwn),
+                        ),
+                      Text(
+                        strings.stickerLibraryEmpty,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
               )
@@ -198,23 +197,44 @@ final class _StickerLibraryPanelState extends State<StickerLibraryPanel> {
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                 sliver: SliverGrid.builder(
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 110,
+                    maxCrossAxisExtent: 100,
                     mainAxisSpacing: 6,
                     crossAxisSpacing: 6,
                   ),
-                  itemCount: entries.length,
+                  itemCount: entries.length + (widget.onCreate == null ? 0 : 1),
                   itemBuilder: (context, index) {
-                    final entry = entries[index];
+                    final create = widget.onCreate;
+                    if (index == 0 && create != null) {
+                      return Tooltip(
+                        message: strings.stickerAddOwn,
+                        child: Material(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            key: const Key('sticker-create'),
+                            onTap: _busy ? null : () => _run(create),
+                            child: Center(
+                              child: const Icon(Icons.add_rounded, size: 30),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    final stickerIndex = index - (create == null ? 0 : 1);
+                    final entry = entries[stickerIndex];
                     final select = widget.onSelected;
                     final variant = widget.onVariant;
                     return _StickerTile(
                       key: ValueKey(entry.id),
                       entry: entry,
-                      label: strings.stickerItemLabel(index + 1),
+                      label: strings.stickerItemLabel(stickerIndex + 1),
                       onSelect: _busy || select == null
                           ? null
                           : () => _run(() => _select(entry, select)),
-                      onDrop: _busy || select == null ? null : widget.onDrop,
+                      onDrop: _busy ? null : widget.onDrop,
                       onVariant: _busy || variant == null
                           ? null
                           : () => _run(() => _select(entry, variant)),

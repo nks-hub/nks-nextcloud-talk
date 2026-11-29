@@ -302,6 +302,41 @@ class AppLocalizationsCs extends AppLocalizations {
   String get emojiAndGifs => 'Emoji, GIFy a nálepky';
 
   @override
+  String get stickerMessageLabel => 'Nálepka';
+
+  @override
+  String get stickerUseInMessage => 'Použít ve zprávě';
+
+  @override
+  String get stickerCutoutStep => 'Výřez';
+
+  @override
+  String get stickerRemoveBackground => 'Odstranit pozadí';
+
+  @override
+  String get stickerFindingSubject => 'Hledám objekt…';
+
+  @override
+  String get stickerManualCutoutHint =>
+      'Klepni na objekt nebo ho vyber štětcem.';
+
+  @override
+  String get stickerContinueToEffects => 'Pokračovat k efektům';
+
+  @override
+  String get stickerAddOwn => 'Přidat nálepku';
+
+  @override
+  String get stickerImportFile => 'Importovat hotovou nálepku';
+
+  @override
+  String get stickerImportHint => 'PNG, APNG, WebP nebo GIF';
+
+  @override
+  String get stickerImportError =>
+      'Vyber PNG, WebP nebo GIF do 24 MB. Animace může mít až 32 snímků.';
+
+  @override
   String get stickerEditorTitle => 'Vytvořit nálepku';
 
   @override
@@ -359,6 +394,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get stickerDetailsUnavailable => 'Údaje o odesílateli nejsou dostupné';
 
   @override
+  String get stickerLayerGone => 'Tahle nálepka byla ze zprávy odebrána.';
+
+  @override
   String get stickerRemoveFromMessage => 'Odebrat nálepku ze zprávy';
 
   @override
@@ -392,6 +430,12 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get stickerEditorPreview => 'Náhled nálepky';
+
+  @override
+  String get stickerRemoveFailed => 'Nálepku se nepodařilo odlepit.';
+
+  @override
+  String get stickerDragOnlyHint => 'Přetáhni nálepku na zprávu.';
 
   @override
   String get stickerRemovePlacement => 'Odlepit ze zprávy';
@@ -446,8 +490,7 @@ class AppLocalizationsCs extends AppLocalizations {
       'Přetáhni nálepku nebo klepni na místo, kam ji chceš dát.';
 
   @override
-  String get stickerPlacementFailed =>
-      'Nálepku se nepodařilo přilepit. Pokud obrázková odpověď dorazila, můžeš ji přilepit z její nabídky.';
+  String get stickerPlacementFailed => 'Přilepení nálepky se nezdařilo.';
 
   @override
   String get stickerSendFailed => 'Nálepku se nepodařilo odeslat';
