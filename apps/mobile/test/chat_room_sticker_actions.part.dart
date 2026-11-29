@@ -2,6 +2,201 @@ part of 'chat_room_pane_test.dart';
 
 void _registerStickerActionTests() {
   testWidgets(
+    'placed sticker details save, hide and restore the selected layer on this device',
+    (tester) async {
+      final directory = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('sticker-details-'),
+      ))!;
+      final library = StickerLibrary(directory: directory);
+      addTearDown(() async {
+        library.dispose();
+        await directory.delete(recursive: true);
+      });
+      final wire = _layoutImageWire(745)
+        ..['actorDisplayName'] = 'Sticker author';
+      await _insertCachedMessage(database, wire, displayText: 'Sticker');
+      final entries = [
+        for (final id in [744, 745])
+          {
+            'messageId': id,
+            'targetId': 10,
+            'fileId': id,
+            'filePath': 'Talk/$id.png',
+            'x': .5,
+            'y': .5,
+            'scale': .3,
+            'rotation': 0,
+            'canEdit': false,
+          },
+      ];
+      final placements = RoomStickerPlacements((_) async => {'items': entries});
+      addTearDown(placements.dispose);
+      await tester.pumpWidget(
+        app(
+          home: roomScreen(),
+          overrides: [
+            stickerPlacementSupportProvider.overrideWith((_, _) async => true),
+            stickerPlacementsProvider.overrideWith((_, _) => placements),
+            stickerFileProvider.overrideWith((_, _) async => tinyPng),
+            stickerLibraryProvider.overrideWithValue(library),
+          ],
+        ),
+      );
+      final overlay = find.byKey(const ValueKey('sticker-overlay-10-745'));
+      await _pumpUntil(
+        tester,
+        () => overlay.hitTestable().evaluate().isNotEmpty,
+      );
+      await tester.longPress(overlay);
+      await _pumpUntil(
+        tester,
+        () => find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Sticker author'),
+            )
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(find.byKey(const Key('edit-overlay-sticker')), findsNothing);
+      expect(find.byTooltip('Sticker 2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('save-overlay-sticker')));
+      await _pumpUntil(
+        tester,
+        () => find.text('Saved to your stickers').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.byKey(const Key('hide-overlay-sticker')));
+      await _pumpUntil(
+        tester,
+        () => find.text('Show hidden stickers').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Close'));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(overlay, findsNothing);
+      expect(
+        find.byKey(const ValueKey('sticker-overlay-10-744')),
+        findsOneWidget,
+      );
+      final bubblePoint =
+          tester.getTopLeft(find.text('Cached hello')) + const Offset(2, 2);
+      await tester.longPressAt(bubblePoint);
+      await _pumpUntil(
+        tester,
+        () => find
+            .byKey(const Key('placed-sticker-details'))
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty,
+      );
+      await tester.tap(find.byKey(const Key('placed-sticker-details')));
+      await _pumpUntil(
+        tester,
+        () => find.text('Show hidden stickers').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.byKey(const Key('hide-overlay-sticker')));
+      await _pumpUntil(
+        tester,
+        () => find.text('Hide on this device').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Close'));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(overlay, findsOneWidget);
+      await tester.tapAt(bubblePoint);
+      await tester.pump(const Duration(milliseconds: 70));
+      await tester.tapAt(bubblePoint);
+      await tester.pump();
+      expect(find.text('Show stickers again'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 2));
+    },
+  );
+
+  testWidgets(
+    'hold and twist an owned overlay changes its placement in a single PUT',
+    (tester) async {
+      final row = <String, dynamic>{
+        'messageId': 745,
+        'targetId': 723,
+        'fileId': 7,
+        'filePath': 'Talk/sticker.png',
+        'x': .5,
+        'y': .5,
+        'scale': .2,
+        'rotation': 0,
+        'canEdit': true,
+      };
+      final data = RoomStickerPlacements(
+        (_) async => {
+          'items': [row],
+        },
+      );
+      addTearDown(data.dispose);
+      final writes = <Map<String, dynamic>>[];
+      final server = FakeOwnTalkServer(
+        capability: ownTalkCapabilityJson(features: [stickerPlacementFeature]),
+      );
+      vault.values[account.id] = 'test-password';
+      final api = HttpNextcloudApi(
+        client: MockClient((request) async {
+          if (request.method == 'PUT' &&
+              request.url.path.endsWith(
+                '/room/${conversation.token}/sticker/745',
+              )) {
+            final position = jsonDecode(request.body) as Map<String, dynamic>;
+            writes.add(position);
+            row.addAll(position);
+            return ocsResponse(200, {});
+          }
+          return server.handle(request);
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        app(
+          home: Scaffold(
+            body: Center(
+              child: StickerBubbleSurface(
+                account: account,
+                room: conversation.token,
+                target: 723,
+                child: const SizedBox(width: 300, height: 180),
+              ),
+            ),
+          ),
+          overrides: [
+            nextcloudApiProvider.overrideWithValue(api),
+            stickerPlacementSupportProvider.overrideWith((_, _) async => true),
+            stickerPlacementsProvider.overrideWith((_, _) => data),
+            stickerFileProvider.overrideWith((_, _) async => tinyPng),
+          ],
+        ),
+      );
+      final overlay = find.byKey(const ValueKey('sticker-overlay-723-745'));
+      await _pumpUntil(
+        tester,
+        () => overlay.hitTestable().evaluate().isNotEmpty,
+      );
+      final center = tester.getCenter(overlay);
+      final first = await tester.startGesture(center);
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await first.moveBy(const Offset(32, 0));
+      final second = await tester.startGesture(center + const Offset(84, 0));
+      await second.moveTo(center + const Offset(32, 88));
+      await second.up();
+      await first.up();
+      await _pumpUntil(tester, () => writes.isNotEmpty);
+      expect(writes, hasLength(1));
+      expect(writes.single['targetId'], 723);
+      expect(writes.single['x'], closeTo(.5 + 32 / 300, .001));
+      expect(writes.single['rotation'], closeTo(90, .01));
+      expect(writes.single['scale'], closeTo(.2 * 88 / 52, .001));
+      expect(find.byType(AlertDialog), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 2));
+    },
+  );
+  testWidgets(
     'a received sticker can be saved and remixed without server extensions',
     (tester) async {
       tester.view.devicePixelRatio = 1;
