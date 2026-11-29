@@ -118,12 +118,17 @@ void _registerStickerPlacementTests() {
         parentThreadId: 109,
         threadId: 109,
       );
-      final reconciled = harness.attachmentService.reconcileConfirmations(
+      var reconciled = false;
+      final reconciliation = harness.attachmentService.reconcileConfirmations(
         accountId: account,
         confirmations: [confirmation],
       );
-      await _pumpUntil(tester, () => writes.isNotEmpty);
-      await reconciled;
+      unawaited(
+        reconciliation.then((_) {
+          reconciled = true;
+        }),
+      );
+      await _pumpUntil(tester, () => reconciled && writes.isNotEmpty);
       expect(
         writes.single.url.path,
         '/ocs/v2.php/apps/owntalk_extensions/api/v1/room/$room/sticker/321',

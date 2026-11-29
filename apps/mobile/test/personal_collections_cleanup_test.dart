@@ -53,6 +53,7 @@ void main() {
       addTearDown(drafts.dispose);
       final providers = ProviderContainer(
         overrides: [
+          appDatabaseProvider.overrideWithValue(db),
           gifFavoritesStoreProvider.overrideWithValue(gifs),
           replyTemplateStoreProvider.overrideWithValue(templates),
           messageCollectionStoreProvider.overrideWithValue(collections),
