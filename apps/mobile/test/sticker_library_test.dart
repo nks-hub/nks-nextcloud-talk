@@ -42,6 +42,18 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('hidden layers coexist with older message IDs after reopening', () async {
+    const layer = 'f17b4fb4-5cb4-46d9-92ee-04ae600866c6';
+    await library.hidePlacement(owner, 'room', 42, hide: true);
+    await library.hidePlacement(owner, 'room', layer, hide: true);
+    final reopened = StickerLibrary(directory: directory);
+    addTearDown(reopened.dispose);
+    expect(await reopened.hiddenPlacements(owner, 'room'), {42, layer});
+    expect(await reopened.hiddenPlacements(other, 'room'), isEmpty);
+    await reopened.hidePlacement(owner, 'room', layer, hide: false);
+    expect(await reopened.hiddenPlacements(owner, 'room'), {42});
+  });
+
   test('concurrent saves deduplicate and variants keep their source', () async {
     final entries = await Future.wait([
       library.save(owner, original),

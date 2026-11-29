@@ -158,7 +158,7 @@ class _PlacedStickerHandleState extends State<_PlacedStickerHandle> {
       size: widget.size,
       child: Semantics(
         button: true,
-        label: strings.stickerReveal,
+        label: strings.stickerDetails,
         onLongPress: widget.onDetails,
         child: Listener(
           onPointerDown: (event) {
@@ -174,7 +174,8 @@ class _PlacedStickerHandleState extends State<_PlacedStickerHandle> {
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: widget.onReveal,
+            onTap: widget.onDetails,
+            onDoubleTap: widget.onReveal,
             onLongPressStart: _start,
             onLongPressEnd: (_) => _end(),
             onSecondaryTap: widget.onDetails,

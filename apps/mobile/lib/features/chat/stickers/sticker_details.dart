@@ -1,7 +1,7 @@
 part of 'sticker_surface.dart';
 
 final _hiddenStickerIds = FutureProvider.autoDispose
-    .family<Set<int>, StickerRoom>((ref, room) {
+    .family<Set<Object>, StickerRoom>((ref, room) {
       final store = ref.watch(stickerLibraryProvider);
       void refresh() => ref.invalidateSelf();
       store.addListener(refresh);
@@ -55,6 +55,38 @@ Future<void> writeStickerPlacement(
   );
 }
 
+Future<void> writeStickerLayerOrPlacement(
+  OwnTalkExtensionsService service, {
+  required StickerRoom room,
+  required PlacedSticker item,
+  StickerPosition? position,
+}) async {
+  final layer = item.layerId;
+  if (layer == null) {
+    return writeStickerPlacement(
+      service,
+      room: room,
+      messageId: item.messageId!,
+      targetId: item.targetId,
+      position: position,
+    );
+  }
+  await service.featureRequest(
+    accountId: room.accountId,
+    feature: stickerLayerFeature,
+    path: [
+      'room',
+      room.roomToken,
+      'sticker-layers',
+      item.targetId.toString(),
+      layer,
+      if (position != null) 'position',
+    ],
+    method: position == null ? 'DELETE' : 'PUT',
+    values: position?.toJson(),
+  );
+}
+
 Iterable<ChatContextMenuEntry> placedStickerDetailsAction(
   BuildContext context,
   WidgetRef ref,
@@ -63,7 +95,8 @@ Iterable<ChatContextMenuEntry> placedStickerDetailsAction(
   int target,
 ) sync* {
   if (ref.read(stickerPlacementSupportProvider(account.id)).valueOrNull !=
-      true) {
+          true &&
+      ref.read(stickerLayerSupportProvider(account.id)).valueOrNull != true) {
     return;
   }
   final room = (accountId: account.id, roomToken: roomToken);
@@ -83,7 +116,7 @@ Future<void> _showStickerDetails(
   StickerRoom room,
   int target,
   RoomStickerPlacements data, {
-  int? selected,
+  Object? selected,
 }) => showDialog<void>(
   context: context,
   builder: (_) => _StickerDetails(
@@ -107,15 +140,32 @@ class _StickerDetails extends ConsumerStatefulWidget {
   final StickerRoom room;
   final int target;
   final RoomStickerPlacements data;
-  final int? selected;
+  final Object? selected;
   @override
   ConsumerState<_StickerDetails> createState() => _StickerDetailsState();
 }
 
 class _StickerDetailsState extends ConsumerState<_StickerDetails> {
-  late int? selected = widget.selected;
+  late Object? selected =
+      widget.selected ?? widget.data.forTarget(widget.target).lastOrNull?.id;
   bool busy = false;
   String? feedback;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.data.addListener(_updated);
+  }
+
+  void _updated() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.data.removeListener(_updated);
+    super.dispose();
+  }
 
   Future<void> _act(Future<String?> Function() action) async {
     if (busy) return;
@@ -136,15 +186,13 @@ class _StickerDetailsState extends ConsumerState<_StickerDetails> {
     }
   }
 
-  Future<Uint8List> _bytes(PlacedSticker item) {
-    final uri = chatDavFileUri(
-      widget.account,
-      DavRelativePath.parse(item.filePath),
-    );
-    return ref.read(
-      stickerFileProvider((account: widget.account, uri: uri)).future,
-    );
-  }
+  Future<Uint8List> _bytes(PlacedSticker item) => ref.read(
+    placedStickerBytesProvider((
+      account: widget.account,
+      room: widget.room,
+      item: item,
+    )).future,
+  );
 
   Future<String?> _save(PlacedSticker item) async {
     final bytes = await _bytes(item);
@@ -172,11 +220,10 @@ class _StickerDetailsState extends ConsumerState<_StickerDetails> {
     if (position == null || !mounted) return null;
     final placements = widget.data;
     try {
-      await writeStickerPlacement(
+      await writeStickerLayerOrPlacement(
         ref.read(ownTalkExtensionsServiceProvider),
         room: widget.room,
-        messageId: item.messageId,
-        targetId: item.targetId,
+        item: item,
         position: position,
       );
     } catch (_) {
@@ -187,30 +234,63 @@ class _StickerDetailsState extends ConsumerState<_StickerDetails> {
     return null;
   }
 
+  Future<String?> _remove(PlacedSticker item) async {
+    final service = ref.read(ownTalkExtensionsServiceProvider);
+    final placements = widget.data;
+    final strings = AppLocalizations.of(context);
+    try {
+      await writeStickerLayerOrPlacement(
+        service,
+        room: widget.room,
+        item: item,
+      );
+    } catch (_) {
+      placements.refresh();
+      return strings.stickerRemoveFailed;
+    }
+    if (mounted) Navigator.of(context).pop();
+    placements.removed(item);
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     final items = widget.data.forTarget(widget.target).reversed.toList();
-    final item =
-        items.where((i) => i.messageId == selected).firstOrNull ??
-        items.firstOrNull;
+    final item = selected == null
+        ? items.firstOrNull
+        : items.where((i) => i.id == selected).firstOrNull;
     final muted =
-        ref.watch(_hiddenStickerIds(widget.room)).valueOrNull ?? const <int>{};
-    final hidden = item != null && muted.contains(item.messageId);
-    final sender = item == null
+        ref.watch(_hiddenStickerIds(widget.room)).valueOrNull ??
+        const <Object>{};
+    final hidden = item != null && muted.contains(item.id);
+    final sender = item?.messageId == null
         ? null
         : ref.watch(
             _stickerAttribution((
               room: widget.room,
-              source: item.messageId,
+              source: item!.messageId!,
               target: item.targetId,
             )),
           );
     final user = sender?.valueOrNull;
     final local = MaterialLocalizations.of(context);
-    final date = user == null || user.timestamp <= 0
+    final author = item?.authorId;
+    String? senderName;
+    if (author != null) {
+      final names = ref
+          .watch(callParticipantNamesProvider(widget.room))
+          .valueOrNull;
+      senderName = names?['actor:users:$author'] ?? author;
+    } else if (user != null) {
+      senderName = user.actorDisplayName.isEmpty
+          ? user.actorId
+          : user.actorDisplayName;
+    }
+    final timestamp = item?.createdAt ?? user?.timestamp ?? 0;
+    final date = timestamp <= 0
         ? null
-        : DateTime.fromMillisecondsSinceEpoch(user.timestamp * 1000);
+        : DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
     return AlertDialog(
       title: Text(strings.stickerDetails),
       scrollable: true,
@@ -219,7 +299,7 @@ class _StickerDetailsState extends ConsumerState<_StickerDetails> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (items.length > 1)
+            if (items.length > 1 || (item == null && items.isNotEmpty))
               Wrap(
                 alignment: WrapAlignment.center,
                 children: [
@@ -235,35 +315,37 @@ class _StickerDetailsState extends ConsumerState<_StickerDetails> {
                       onPressed: busy
                           ? null
                           : () => setState(() {
-                              selected = items[n].messageId;
+                              selected = items[n].id;
                               feedback = null;
                             }),
                       icon: SizedBox.square(
                         dimension: 32,
                         child: _StickerImage(
                           account: widget.account,
-                          path: items[n].filePath,
+                          room: widget.room,
+                          item: items[n],
                         ),
                       ),
                     ),
                 ],
               ),
-            if (item != null) ...[
+            if (item == null)
+              Semantics(liveRegion: true, child: Text(strings.stickerLayerGone))
+            else ...[
               Padding(
                 padding: const EdgeInsets.all(12),
                 child: SizedBox.square(
                   dimension: 80,
                   child: _StickerImage(
                     account: widget.account,
-                    path: item.filePath,
+                    room: widget.room,
+                    item: item,
                   ),
                 ),
               ),
-              if (user != null) ...[
+              if (senderName != null) ...[
                 Text(
-                  user.actorDisplayName.isEmpty
-                      ? user.actorId
-                      : user.actorDisplayName,
+                  senderName,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 if (date != null)
@@ -308,12 +390,19 @@ class _StickerDetailsState extends ConsumerState<_StickerDetails> {
                             .hidePlacement(
                               AccountId.parse(widget.room.accountId),
                               widget.room.roomToken,
-                              item.messageId,
+                              item.id,
                               hide: !hidden,
                             );
                         return null;
                       }),
               ),
+              if (item.canEdit && item.layerId != null)
+                ListTile(
+                  key: const Key('remove-overlay-sticker'),
+                  leading: const Icon(Icons.layers_clear_outlined),
+                  title: Text(strings.stickerRemovePlacement),
+                  onTap: busy ? null : () => _act(() => _remove(item)),
+                ),
               if (feedback != null)
                 Semantics(liveRegion: true, child: Text(feedback!)),
             ],

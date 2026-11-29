@@ -9,21 +9,26 @@ extension StickerVisibility on StickerLibrary {
     return File(p.join(folder.path, 'hidden', '$key.json'));
   }
 
-  Future<Set<int>> _hiddenIds(File file) async {
+  Future<Set<Object>> _hiddenIds(File file) async {
     if (!await file.exists()) return {};
     final list = jsonDecode(await file.readAsString()) as List<Object?>;
-    return list.whereType<int>().toSet();
+    // Existing installs store Talk message IDs. New layers have UUIDs.
+    return {
+      for (final id in list)
+        if (id is int || id is String) id!,
+    };
   }
 
-  Future<Set<int>> hiddenPlacements(AccountId account, String room) => _ordered(
-    account,
-    () async => _hiddenIds(await _hiddenFile(account, room)),
-  );
+  Future<Set<Object>> hiddenPlacements(AccountId account, String room) =>
+      _ordered(
+        account,
+        () async => _hiddenIds(await _hiddenFile(account, room)),
+      );
 
   Future<void> hidePlacement(
     AccountId account,
     String room,
-    int id, {
+    Object id, {
     required bool hide,
   }) => _ordered(account, () async {
     final file = await _hiddenFile(account, room);

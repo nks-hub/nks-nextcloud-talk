@@ -283,6 +283,47 @@ void _registerStickerActionTests() {
       await tester.tapAt(bubblePoint);
       await tester.pump();
       expect(find.text('Show stickers again'), findsOneWidget);
+      await tester.tap(find.text('Show stickers again'));
+      await tester.pump();
+      await tester.tap(overlay);
+      await _pumpUntil(
+        tester,
+        () => find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Sticker author'),
+            )
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty,
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      entries.removeWhere((row) => row['messageId'] == 745);
+      placements.removed(
+        placements.forTarget(10).singleWhere((item) => item.messageId == 745),
+      );
+      await _pumpUntil(
+        tester,
+        () => find
+            .text('This sticker has been removed from the message.')
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(find.byKey(const Key('hide-overlay-sticker')), findsNothing);
+      final choose = find
+          .ancestor(
+            of: find.byTooltip('Sticker 1'),
+            matching: find.byType(IconButton),
+          )
+          .first;
+      await tester.ensureVisible(choose);
+      await _pumpUntil(
+        tester,
+        () => choose.hitTestable().evaluate().isNotEmpty,
+      );
+      await tester.tap(choose);
+      await tester.pump();
+      expect(find.byKey(const Key('hide-overlay-sticker')), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 2));
     },
