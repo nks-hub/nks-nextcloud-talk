@@ -1,6 +1,80 @@
 part of 'chat_composer_integration_test.dart';
 
 void _registerStickerPlacementTests() {
+  testWidgets('tapping an outgoing sticker reuses it in the active composer', (
+    tester,
+  ) async {
+    final harness = (await tester.runAsync(_ComposerHarness.create))!;
+    _addHarnessTearDown(tester, harness);
+    await tester.runAsync(() async {
+      await harness.seedReplyMessage();
+      final table = harness.database.cachedChatMessages;
+      final row = await harness.database.select(table).getSingle();
+      final wire = jsonDecode(row.rawJson) as Map<String, dynamic>;
+      wire.addAll({
+        'actorId': harness.account.loginName,
+        'message': 'One more! {file}',
+        'messageParameters': {
+          'file': {
+            'type': 'file',
+            'id': '43',
+            'name': 'owntalk-sticker-greeting.png',
+            'path': 'Talk/owntalk-sticker-greeting.png',
+            'mimetype': 'image/png',
+          },
+        },
+      });
+      await (harness.database.update(
+        table,
+      )..where((m) => m.messageId.equals(row.messageId))).write(
+        CachedChatMessagesCompanion(
+          actorId: Value(harness.account.loginName),
+          displayText: const Value('One more!'),
+          rawJson: Value(jsonEncode(wire)),
+        ),
+      );
+    });
+    try {
+      await tester.pumpWidget(
+        harness.app(
+          wrapInScaffold: true,
+          overrides: [
+            stickerFileProvider.overrideWith((_, _) async => tinyPng),
+          ],
+        ),
+      );
+      final sticker = find.byKey(const Key('open-sticker-detail'));
+      await _pumpUntil(
+        tester,
+        () =>
+            sticker.hitTestable().evaluate().isNotEmpty &&
+            StickerConversationActions.maybeOf(
+                  sticker.evaluate().single,
+                )?.onUse !=
+                null,
+      );
+      expect(
+        find.textContaining('One more!', findRichText: true),
+        findsWidgets,
+      );
+      expect(find.text('owntalk-sticker-greeting.png'), findsNothing);
+      expect(find.byKey(const Key('chat-clock-109')), findsOneWidget);
+      await tester.tap(sticker);
+      final use = find.byKey(const Key('use-sticker-in-message'));
+      await _pumpUntil(tester, () => use.hitTestable().evaluate().isNotEmpty);
+      await tester.tap(use);
+      await _pumpUntil(
+        tester,
+        () => find
+            .byKey(const Key('composer-sticker-preview'))
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(harness.attachmentUploadStarted, isEmpty);
+    } finally {
+      await _unmountComposer(tester);
+    }
+  });
   for (final outcome in ['queued', 'reply changed', 'failed']) {
     testWidgets(
       'a quoted sticker keeps the correct composer reply when $outcome',

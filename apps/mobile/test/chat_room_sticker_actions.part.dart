@@ -2,6 +2,89 @@ part of 'chat_room_pane_test.dart';
 
 void _registerStickerActionTests() {
   testWidgets(
+    'mixed attachments open the tapped sticker and keep ordinary photos in the viewer',
+    (tester) async {
+      final wire = _layoutImageWire(301)
+        ..['message'] = 'Weekend {file} {sticker}';
+      final parameters = wire['messageParameters']! as Map;
+      parameters['sticker'] = {
+        'type': 'file',
+        'id': '302',
+        'name': 'Shared copy',
+        'path': 'Talk/OwnTalk-Sticker-Hello (2).PNG',
+        'mimeType': 'application/octet-stream',
+      };
+      final quoted = _layoutImageWire(300);
+      (quoted['messageParameters'] as Map)['file'] = {
+        'type': 'file',
+        'id': '300',
+        'name': 'owntalk-sticker-quoted.png',
+        'path': 'Talk/owntalk-sticker-quoted.png',
+      };
+      wire['parent'] = quoted;
+      List<int>? reused;
+      await tester.pumpWidget(
+        app(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StickerConversationActions(
+                onUse: (bytes) => reused = bytes,
+                child: ChatMessageContent(
+                  account: account,
+                  message: ChatMessage.fromJson(wire),
+                  fallbackText: '',
+                  foregroundColor: Colors.black,
+                ),
+              ),
+            ),
+          ),
+          overrides: [
+            stickerFileProvider.overrideWith((_, key) async {
+              expect(
+                key.uri.pathSegments.last,
+                'OwnTalk-Sticker-Hello (2).PNG',
+              );
+              return tinyPng;
+            }),
+            chatMediaProvider.overrideWith(
+              (_, _) async =>
+                  ChatMediaImage(body: tinyPng, contentType: 'image/png'),
+            ),
+          ],
+        ),
+      );
+      final sticker = find.byKey(const Key('open-sticker-detail'));
+      await _pumpUntil(
+        tester,
+        () => sticker.hitTestable().evaluate().isNotEmpty,
+      );
+      expect(find.text('Shared copy'), findsNothing);
+      expect(find.text('Sticker'), findsOneWidget);
+      expect(find.text('owntalk-sticker-quoted.png'), findsNothing);
+      expect(find.textContaining('Weekend', findRichText: true), findsWidgets);
+      final gallery = find.byKey(const Key('authenticated-image-viewer'));
+      await tester.tap(sticker);
+      await _pumpUntil(
+        tester,
+        () => find
+            .byKey(const Key('use-sticker-in-message'))
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(gallery, findsNothing);
+      await tester.tap(find.byKey(const Key('use-sticker-in-message')));
+      await _pumpUntil(tester, () => reused != null);
+      expect(reused, orderedEquals(tinyPng));
+      await tester.pump(const Duration(milliseconds: 400));
+      final photo = find.byKey(const Key('chat-attachment-301-0'));
+      await tester.tap(photo);
+      await _pumpUntil(tester, () => gallery.evaluate().isNotEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
+  testWidgets(
     'placed sticker details save, hide and restore the selected layer on this device',
     (tester) async {
       final directory = (await tester.runAsync(
@@ -252,6 +335,23 @@ void _registerStickerActionTests() {
         () => sticker.hitTestable().evaluate().isNotEmpty,
       );
       expect(find.text(name), findsNothing);
+      final tap = find.byKey(const Key('open-sticker-detail'));
+      await _pumpUntil(tester, () => tap.hitTestable().evaluate().isNotEmpty);
+      await tester.tap(tap);
+      final saveDetail = find.byKey(const Key('save-sticker-from-detail'));
+      await _pumpUntil(
+        tester,
+        () => saveDetail.hitTestable().evaluate().isNotEmpty,
+      );
+      expect(find.byKey(const Key('authenticated-image-viewer')), findsNothing);
+      await tester.tap(saveDetail);
+      await _pumpUntil(
+        tester,
+        () =>
+            writes == 1 &&
+            find.text('Saved to your stickers').evaluate().isNotEmpty,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
       Future<void> openActions() async {
         await tester.longPress(sticker);
         await tester.pump();
@@ -262,14 +362,7 @@ void _registerStickerActionTests() {
       await openActions();
       final variant = find.byKey(const Key('remix-received-sticker'));
       expect(variant, findsOneWidget);
-      await tester.tap(find.byKey(const Key('save-received-sticker')));
-      await _pumpUntil(
-        tester,
-        () =>
-            writes == 1 &&
-            find.text('Saved to your stickers').evaluate().isNotEmpty,
-      );
-      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const Key('save-received-sticker')), findsOneWidget);
       Future<List<LibrarySticker>> readLibrary() async {
         List<LibrarySticker>? result;
         unawaited(
@@ -282,7 +375,6 @@ void _registerStickerActionTests() {
       }
 
       final original = (await readLibrary()).single;
-      await openActions();
       await tester.tap(variant);
       final confirm = find.widgetWithText(FilledButton, 'Use sticker');
       await _pumpUntil(

@@ -141,6 +141,12 @@ final class _MessageBubble extends StatelessWidget {
         : null;
 
     final headerAbove = !outgoing && !groupedWithPrevious;
+    final standaloneSticker =
+        !message.deleted &&
+        content == null &&
+        parsed != null &&
+        hasOnlyStickerAttachments(account, parsed!);
+    final foreground = standaloneSticker ? scheme.onSurface : colors.foreground;
     final inlineClock =
         outgoing &&
         content == null &&
@@ -151,7 +157,9 @@ final class _MessageBubble extends StatelessWidget {
         !message.displayText.contains('\n') &&
         !message.displayText.contains('://');
     final metaStyle = theme.textTheme.labelSmall?.copyWith(
-      color: headerAbove ? scheme.onSurfaceVariant : colors.meta,
+      color: headerAbove || standaloneSticker
+          ? scheme.onSurfaceVariant
+          : colors.meta,
     );
     final metadata = SelectionContainer.disabled(
       child: Wrap(
@@ -169,14 +177,14 @@ final class _MessageBubble extends StatelessWidget {
             _DeliveryMark(
               key: Key('chat-delivery-${message.messageId}'),
               state: deliveryState!,
-              color: colors.foreground,
+              color: foreground,
             ),
         ],
       ),
     );
     final body = DefaultTextStyle.merge(
       style: TextStyle(
-        color: colors.foreground,
+        color: foreground,
         fontStyle: message.deleted ? FontStyle.italic : null,
       ),
       child:
@@ -187,7 +195,7 @@ final class _MessageBubble extends StatelessWidget {
             fallbackText: message.deleted
                 ? strings.deletedMessage
                 : message.displayText,
-            foregroundColor: colors.foreground,
+            foregroundColor: foreground,
             showReplyPreview: showReplyPreview,
             onReactionTap: message.deleted
                 ? null
@@ -199,7 +207,7 @@ final class _MessageBubble extends StatelessWidget {
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOut,
       decoration: BoxDecoration(
-        color: colors.background,
+        color: standaloneSticker ? Colors.transparent : colors.background,
         borderRadius: _bubbleRadius(
           outgoing: outgoing,
           groupedWithPrevious: groupedWithPrevious,
@@ -210,7 +218,7 @@ final class _MessageBubble extends StatelessWidget {
         // the tertiary colour against the room, so the
         // mark shows on light, dark and wallpaper alike.
         border: highlighted
-            ? Border.all(color: colors.foreground, width: 2)
+            ? Border.all(color: foreground, width: 2)
             : isThreadRoot
             ? Border.all(color: scheme.outlineVariant)
             : null,
@@ -221,9 +229,11 @@ final class _MessageBubble extends StatelessWidget {
       child: DefaultSelectionStyle(
         // The default selection colour is the primary at
         // 40 %, which vanishes on a primary-filled bubble.
-        selectionColor: colors.foreground.withValues(alpha: 0.35),
+        selectionColor: foreground.withValues(alpha: 0.35),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 7),
+          padding: standaloneSticker
+              ? const EdgeInsets.all(3)
+              : const EdgeInsets.fromLTRB(12, 8, 12, 7),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -236,7 +246,19 @@ final class _MessageBubble extends StatelessWidget {
                 )
               else ...[
                 body,
-                if (!headerAbove) ...[const SizedBox(height: 3), metadata],
+                if (!headerAbove) ...[
+                  const SizedBox(height: 3),
+                  if (standaloneSticker)
+                    ChatBackgroundChip(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      child: metadata,
+                    )
+                  else
+                    metadata,
+                ],
               ],
               if (canOpenThread && desktopThread == null) ...[
                 const SizedBox(height: 2),
@@ -246,7 +268,7 @@ final class _MessageBubble extends StatelessWidget {
                     onPressed: () => onOpenThread!(message),
                     style: TextButton.styleFrom(
                       foregroundColor: outgoing || colors.shared
-                          ? colors.foreground
+                          ? foreground
                           : scheme.primary,
                       minimumSize: const Size(48, 48),
                       padding: const EdgeInsets.symmetric(horizontal: 4),

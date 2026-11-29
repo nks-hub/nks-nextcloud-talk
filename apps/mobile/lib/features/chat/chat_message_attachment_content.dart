@@ -36,24 +36,11 @@ final class _ChatAttachment extends ConsumerWidget {
       mimeType,
     );
     final originalUri = attachment?.uri;
-    if (originalUri != null && isStickerFile(name, mimeType)) {
+    if (originalUri != null && stickerFileName(parameter) != null) {
       return ChatStickerAttachment(
         key: ValueKey((account.id, messageId, index, originalUri)),
         account: account,
         uri: originalUri,
-        onOpen:
-            onOpenImage ??
-            () => unawaited(
-              showAuthenticatedImageViewer(
-                context,
-                account: account,
-                previewUri: originalUri,
-                originalUri: originalUri,
-                originalContentType: 'image/png',
-                imageName: name,
-                repository: ref.read(chatMediaRepositoryProvider),
-              ),
-            ),
       );
     }
     final voiceUri = mimeType?.startsWith('audio/') == true

@@ -22,6 +22,7 @@ import '../../platform/media/voice_platform_adapters.dart';
 import '../../platform/media/voice_transcription.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'chat_context_menu.dart';
+import 'chat_wallpaper.dart';
 import 'chat_selection.dart';
 import 'emoji_only_message.dart';
 import 'stickers/sticker_attachment.dart';
@@ -67,6 +68,47 @@ typedef _RenderedMessage = ({
 /// rebuild. Entries go with the message they belong to.
 final _renderedMessages = Expando<_RenderedMessage>();
 final _voiceCaptions = Expando<RichChatDocument>();
+final _stickerCaptions = Expando<RichChatDocument>();
+
+RichChatDocument _stickerCaption(
+  ChatMessage message,
+  _RenderedMessage rendered,
+  Set<String> keys,
+) {
+  final document = rendered.document;
+  final cached = _stickerCaptions[document];
+  if (cached != null) return cached;
+  var text = message.message.trimRight();
+  // Talk appends file markers to captions. Leave literal markers in code alone.
+  for (final node in document.nodes.toList().reversed) {
+    if (node.children.isNotEmpty ||
+        node.kind == RichChatSemanticKind.softBreak ||
+        (node.kind == RichChatSemanticKind.text && node.text!.trim().isEmpty)) {
+      continue;
+    }
+    final key = node.parameterKey;
+    if (!keys.contains(key)) break;
+    final marker = '{$key}';
+    if (!text.endsWith(marker)) break;
+    text = text.substring(0, text.length - marker.length).trimRight();
+  }
+  return _stickerCaptions[document] = text == message.message.trimRight()
+      ? document
+      : renderRichChatMessage(
+          message: text,
+          markdownEnabled: message.markdown == true,
+          parameters: message.messageParameters,
+          server: rendered.server,
+        );
+}
+
+class _InlineStickerPictures extends InheritedWidget {
+  const _InlineStickerPictures({required this.keys, required super.child});
+  final Set<String> keys;
+  @override
+  bool updateShouldNotify(_InlineStickerPictures oldWidget) =>
+      !setEquals(keys, oldWidget.keys);
+}
 
 RichChatDocument _desktopVoiceCaption(
   StoredAccount account,
@@ -124,6 +166,18 @@ _RenderedMessage _renderMessage(StoredAccount account, ChatMessage message) {
   );
 }
 
+bool hasOnlyStickerAttachments(StoredAccount account, ChatMessage message) {
+  final files = message.messageParameters.values.where(
+    (file) => file.type == 'file',
+  );
+  return files.isNotEmpty &&
+      files.every(
+        (file) =>
+            stickerFileName(file) != null &&
+            _davAttachment(account, file) != null,
+      );
+}
+
 final class ChatMessageContent extends StatelessWidget {
   const ChatMessageContent({
     super.key,
@@ -165,7 +219,18 @@ final class ChatMessageContent extends StatelessWidget {
         .where((entry) => entry.value.type == 'file')
         .toList(growable: false);
     final desktopVoiceLayout = showAttachments && context.usesDesktopDensity;
-    final document = desktopVoiceLayout && attachments.length == 1
+    final stickerKeys = <String>{
+      for (final attachment in attachments)
+        if (showAttachments &&
+            stickerFileName(attachment.value) != null &&
+            _davAttachment(account, attachment.value) != null)
+          attachment.key,
+    };
+    final stickerBody =
+        stickerKeys.isNotEmpty && stickerKeys.length == attachments.length;
+    final document = stickerKeys.isNotEmpty
+        ? _stickerCaption(parsed, rendered, stickerKeys)
+        : desktopVoiceLayout && attachments.length == 1
         ? _desktopVoiceCaption(account, parsed, rendered, attachments.single)
         : rendered.document;
     final captionEmpty =
@@ -173,10 +238,7 @@ final class ChatMessageContent extends StatelessWidget {
     final imageOnly =
         attachments.length == 1 &&
         parsed.message.trim() == '{${attachments.single.key}}' &&
-        (isStickerFile(
-              attachments.single.value.name ?? '',
-              _mimeType(attachments.single.value),
-            ) ||
+        (stickerKeys.isNotEmpty ||
             _previewUri(
                   account,
                   attachments.single.value,
@@ -188,7 +250,13 @@ final class ChatMessageContent extends StatelessWidget {
         : checklistLines(parsed.message);
     final giphySelection = rendered.giphy;
     final references = rendered.references;
-    return _PollViewerScope(
+    Widget caption(Widget child) => stickerBody
+        ? ChatBackgroundChip(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: child,
+          )
+        : child;
+    final content = _PollViewerScope(
       account: account,
       message: parsed,
       child: _LocationTileScope(
@@ -234,9 +302,11 @@ final class ChatMessageContent extends StatelessWidget {
                     ),
                   )
                 else
-                  RichChatDocumentContent(
-                    document: document,
-                    foregroundColor: foregroundColor,
+                  caption(
+                    RichChatDocumentContent(
+                      document: document,
+                      foregroundColor: foregroundColor,
+                    ),
                   )
               else
                 _GiphyRichDocument(
@@ -288,6 +358,9 @@ final class ChatMessageContent extends StatelessWidget {
         ),
       ),
     );
+    return stickerKeys.isEmpty
+        ? content
+        : _InlineStickerPictures(keys: stickerKeys, child: content);
   }
 }
 

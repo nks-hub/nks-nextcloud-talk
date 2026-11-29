@@ -7,7 +7,7 @@ ChatGalleryImage? chatGalleryImage(StoredAccount account, ChatMessage message) {
     return null;
   }
   final files = message.messageParameters.values.where((p) => p.type == 'file');
-  if (files.length != 1) return null;
+  if (files.length != 1 || stickerFileName(files.single) != null) return null;
   return _galleryFile(account, files.single, message);
 }
 
@@ -33,7 +33,8 @@ ChatGalleryImage? _galleryFile(
   ChatMessage message, {
   bool originalOnlyAllowed = false,
 }) {
-  final mime = _mimeType(file);
+  final sticker = stickerFileName(file);
+  final mime = sticker == null ? _mimeType(file) : 'image/png';
   final preview = _previewUri(account, file, mime);
   final original = _davAttachment(account, file)?.uri;
   if (original == null ||
@@ -47,7 +48,7 @@ ChatGalleryImage? _galleryFile(
     smallerPreviewUri: preview,
     originalUri: original,
     contentType: mime,
-    name: file.name ?? '',
+    name: sticker ?? file.name ?? '',
     noteTarget: _photoNoteTarget(
       message.roomToken.value,
       message.messageId,

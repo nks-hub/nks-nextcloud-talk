@@ -393,6 +393,14 @@ InlineSpan _inlineSpan(
   Color foregroundColor,
   Set<Uri> hiddenLinks,
 ) {
+  if (node.kind == RichChatSemanticKind.richObject &&
+      context
+              .dependOnInheritedWidgetOfExactType<_InlineStickerPictures>()
+              ?.keys
+              .contains(node.parameterKey) ==
+          true) {
+    return const TextSpan();
+  }
   if (node.kind == RichChatSemanticKind.link && node.link != null) {
     final resourceUrl = Uri.tryParse(node.link!);
     if (resourceUrl != null &&
@@ -722,13 +730,19 @@ final class _ReplyPreview extends StatelessWidget {
     if (parent is ChatFullParent && !parent.message.deleted) {
       parentId = parent.message.messageId;
       author = parent.message.actorDisplayName;
-      final rendered = renderRichChatMessage(
-        message: parent.message.message,
-        markdownEnabled: parent.message.markdown ?? false,
-        parameters: parent.message.messageParameters,
-        server: ServerBase.parse(account.serverUrl),
-      ).root.plainText.trim();
-      text = normalizeGiphyReferencePreview(rendered);
+      final quoted = parent.message;
+      final rendered = _renderMessage(account, quoted);
+      final stickers = {
+        for (final entry in quoted.messageParameters.entries)
+          if (stickerFileName(entry.value) != null) entry.key,
+      };
+      final document = stickers.isEmpty
+          ? rendered.document
+          : _stickerCaption(quoted, rendered, stickers);
+      final caption = document.root.plainText.trim();
+      text = stickers.isNotEmpty && caption.isEmpty
+          ? strings.stickerMessageLabel
+          : normalizeGiphyReferencePreview(caption);
     } else {
       author = '';
       text = strings.deletedMessage;
