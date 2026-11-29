@@ -243,7 +243,8 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
         generation = _textSendGeneration,
         thread = _currentThreadContext;
     if (room.threadId != null && thread == null) return;
-    final reply = target ?? _replyTo?.messageId ?? thread?.replyTo;
+    final composerReply = target == null ? _replyTo : null;
+    final reply = target ?? composerReply?.messageId ?? thread?.replyTo;
     final metadata = AttachmentMetadata(
       kind: AttachmentMessageKind.file,
       replyTo: reply,
@@ -293,7 +294,12 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
         await deps.source.discard(source.handle);
         rethrow;
       }
-      if (mounted && _sameStickerRoom(room, generation)) _nudgeLiveSync();
+      if (mounted && _sameStickerRoom(room, generation)) {
+        if (composerReply != null && identical(_replyTo, composerReply)) {
+          _cancelComposerReply();
+        }
+        _nudgeLiveSync();
+      }
     } catch (_) {
       if (mounted && _sameStickerRoom(room, generation)) {
         _showLocationSnackBar(strings.stickerSendFailed);
