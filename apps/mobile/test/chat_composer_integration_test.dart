@@ -35,6 +35,7 @@ import 'package:nextcloudtalk/features/chat/composer/reply_templates.dart';
 import 'package:nextcloudtalk/features/chat/emoji_only_message.dart';
 import 'package:nextcloudtalk/features/chat/location_share_service.dart';
 import 'package:nextcloudtalk/features/chat/quick_emoji_hold_button.dart';
+import 'package:nextcloudtalk/features/chat/stickers/sticker_library.dart';
 import 'package:nextcloudtalk/features/owntalk_extensions/owntalk_room_extras.dart';
 import 'package:nextcloudtalk/features/owntalk_extensions/owntalk_settings_store.dart';
 import 'package:nextcloudtalk/network/attachment_transport.dart';
@@ -1021,11 +1022,6 @@ String _giphyReferenceResponse(Uri resourceUrl) => jsonEncode(<String, Object?>{
     },
   },
 });
-
-final _animatedGif = base64Decode(
-  'R0lGODlhAQABAIAAAAAAAP///yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwA'
-  'AAAAAQABAAACAkQBACH5BAAKAAAALAAAAAABAAEAAAICTAEAOw==',
-);
 
 String _giphyResponse({String slug = 'wave'}) => jsonEncode(<String, Object?>{
   'ocs': <String, Object?>{

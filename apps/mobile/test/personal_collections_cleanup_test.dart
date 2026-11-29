@@ -11,11 +11,13 @@ import 'package:nextcloudtalk/features/chat/composer/gif_favorites.dart';
 import 'package:nextcloudtalk/features/chat/composer/giphy.dart';
 import 'package:nextcloudtalk/features/chat/composer/message_collections.dart';
 import 'package:nextcloudtalk/features/chat/composer/reply_templates.dart';
+import 'package:nextcloudtalk/features/chat/stickers/sticker_library.dart';
 import 'package:nextcloudtalk/features/settings/account_removal_service.dart';
 import 'package:nextcloudtalk/network/nextcloud_api.dart';
 import 'package:nextcloudtalk/platform/media/durable_attachment_source_store.dart';
 import 'package:talk_protocol/talk_protocol.dart';
 
+import 'clipboard_image_test_support.dart' show tinyPng;
 import 'test_support.dart';
 
 void main() {
@@ -34,6 +36,8 @@ void main() {
       final gifs = GifFavoritesStore(directory: root);
       final templates = ReplyTemplateStore(directory: root);
       final collections = MessageCollectionStore(directory: root);
+      final stickers = StickerLibrary(directory: root);
+      addTearDown(stickers.dispose);
       DraftHandoffStore openDrafts() => DraftHandoffStore(
         ({
           required accountId,
@@ -52,6 +56,7 @@ void main() {
           gifFavoritesStoreProvider.overrideWithValue(gifs),
           replyTemplateStoreProvider.overrideWithValue(templates),
           messageCollectionStoreProvider.overrideWithValue(collections),
+          stickerLibraryProvider.overrideWithValue(stickers),
           draftHandoffProvider.overrideWithValue(drafts),
         ],
       );
@@ -87,6 +92,7 @@ void main() {
         );
         await templates.save(account, name: 'Reply', text: 'Hello');
         await collections.create(account, 'Later');
+        await stickers.save(account, tinyPng);
         await drafts.setEnabled(account.value, true);
         await drafts.stage(
           (accountId: account.value, roomToken: 'room123', threadId: null),
@@ -125,6 +131,8 @@ void main() {
       expect(await gifs.read(other), hasLength(1));
       expect(await templates.read(other), hasLength(1));
       expect(await collections.read(other), hasLength(1));
+      expect(await stickers.list(owner), isEmpty);
+      expect(await stickers.list(other), hasLength(1));
       final reopened = openDrafts();
       addTearDown(reopened.dispose);
       expect(await reopened.read(owner), isEmpty);

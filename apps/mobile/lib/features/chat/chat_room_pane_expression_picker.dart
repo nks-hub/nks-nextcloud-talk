@@ -28,9 +28,17 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
     final generation = _textSendGeneration;
     final strings = AppLocalizations.of(context);
     final repository = giphy?.asData?.value;
+    final account = AccountId.parse(room.accountId);
+    bool canSelect() =>
+        mounted &&
+        _emojiPickerOpen &&
+        !_sending &&
+        room == _key &&
+        generation == _textSendGeneration &&
+        !_isReadOnlyNow();
     return _ExpressionPicker(
       key: ValueKey(room),
-      accountId: AccountId.parse(room.accountId),
+      accountId: account,
       usageStore: ref.read(emojiUsageStoreProvider),
       onClose: _closeEmojiPicker,
       onEmoji: _insertEmoji,
@@ -44,6 +52,27 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
       onShowGifs: () {
         if (!_giphyRequested) _update(() => _giphyRequested = true);
       },
+      buildStickers: () => StickerLibraryPanel(
+        account: account,
+        library: ref.read(stickerLibraryProvider),
+        selectionHint: checkingAttachments
+            ? strings.mediaCapabilityChecking
+            : fileAttachmentSupported
+            ? null
+            : strings.mediaCapabilityUnavailable,
+        onCreate: () async {
+          if (canSelect()) await _createStickerFromGallery();
+        },
+        onVariant: (bytes) async {
+          if (canSelect()) await _makeStickerVariant(bytes);
+        },
+        onSelected: !fileAttachmentSupported || checkingAttachments
+            ? null
+            : (bytes) async {
+                if (!canSelect()) return;
+                await _sendSticker(bytes);
+              },
+      ),
       buildGifs: () {
         if (checkingAttachments || (fileAttachmentSupported && giphy == null)) {
           return Center(child: Text(strings.mediaCapabilityChecking));
@@ -66,18 +95,11 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
               : _ComposerGifs(
                   key: ObjectKey(repository),
                   repository: repository,
-                  accountId: AccountId.parse(room.accountId),
+                  accountId: account,
                   favoritesStore: ref.read(gifFavoritesStoreProvider),
                   favoritesSync: ref.read(gifFavoritesSyncProvider),
                   onSelected: (entry) {
-                    if (!mounted ||
-                        !_emojiPickerOpen ||
-                        _sending ||
-                        room != _key ||
-                        generation != _textSendGeneration ||
-                        _isReadOnlyNow()) {
-                      return;
-                    }
+                    if (!canSelect()) return;
                     if (!isSupportedGiphyResource(entry.resourceUrl)) {
                       _update(
                         () => _localError = ChatServiceError.invalidResponse,
@@ -229,6 +251,7 @@ final class _ExpressionPicker extends StatefulWidget {
     required this.onEmoji,
     required this.onShowGifs,
     required this.buildGifs,
+    required this.buildStickers,
     required this.attribution,
     super.key,
   });
@@ -239,6 +262,7 @@ final class _ExpressionPicker extends StatefulWidget {
   final ValueChanged<EmojiChoice> onEmoji;
   final VoidCallback onShowGifs;
   final Widget Function() buildGifs;
+  final Widget Function() buildStickers;
   final Widget? attribution;
 
   @override
@@ -246,8 +270,9 @@ final class _ExpressionPicker extends StatefulWidget {
 }
 
 final class _ExpressionPickerState extends State<_ExpressionPicker> {
-  final _emojiFocus = FocusScopeNode();
-  final _gifFocus = FocusScopeNode();
+  final _focus = {
+    for (final tab in _ExpressionTab.values) tab: FocusScopeNode(),
+  };
   _ExpressionTab _tab = _ExpressionTab.emoji;
   bool _openedGifs = false;
   ModalRoute<dynamic>? _route;
@@ -286,23 +311,22 @@ final class _ExpressionPickerState extends State<_ExpressionPicker> {
   @override
   void dispose() {
     _removeHistory();
-    _emojiFocus.dispose();
-    _gifFocus.dispose();
+    for (final node in _focus.values) {
+      node.dispose();
+    }
     super.dispose();
   }
 
   void _close() {
-    if (_emojiFocus.hasFocus) _emojiFocus.unfocus();
-    if (_gifFocus.hasFocus) _gifFocus.unfocus();
+    final node = _focus[_tab]!;
+    if (node.hasFocus) node.unfocus();
     widget.onClose();
   }
 
   void _select(int index) {
     final next = _ExpressionTab.values[index];
     if (next == _tab) return;
-    final previousFocus = _tab == _ExpressionTab.emoji
-        ? _emojiFocus
-        : _gifFocus;
+    final previousFocus = _focus[_tab]!;
     if (previousFocus.hasFocus) previousFocus.unfocus();
     if (next == _ExpressionTab.gifs && !_openedGifs) {
       widget.onShowGifs();
@@ -361,6 +385,10 @@ final class _ExpressionPickerState extends State<_ExpressionPicker> {
                             strings.gifTab,
                             const Key('open-giphy-picker'),
                           ),
+                          _tabLabel(
+                            strings.stickerTab,
+                            const Key('composer-sticker-tab'),
+                          ),
                         ],
                       ),
                     ),
@@ -391,10 +419,10 @@ final class _ExpressionPickerState extends State<_ExpressionPicker> {
                   fit: StackFit.expand,
                   children: [
                     Visibility(
-                      visible: !gifTab,
+                      visible: _tab == _ExpressionTab.emoji,
                       maintainState: true,
                       child: FocusScope(
-                        node: _emojiFocus,
+                        node: _focus[_ExpressionTab.emoji],
                         child: EmojiPicker(
                           accountId: widget.accountId,
                           usageStore: widget.usageStore,
@@ -410,9 +438,14 @@ final class _ExpressionPickerState extends State<_ExpressionPicker> {
                         visible: gifTab,
                         maintainState: true,
                         child: FocusScope(
-                          node: _gifFocus,
+                          node: _focus[_ExpressionTab.gifs],
                           child: widget.buildGifs(),
                         ),
+                      ),
+                    if (_tab == _ExpressionTab.stickers)
+                      FocusScope(
+                        node: _focus[_ExpressionTab.stickers],
+                        child: widget.buildStickers(),
                       ),
                   ],
                 ),
@@ -433,7 +466,7 @@ final class _ExpressionPickerState extends State<_ExpressionPicker> {
   );
 }
 
-enum _ExpressionTab { emoji, gifs }
+enum _ExpressionTab { emoji, gifs, stickers }
 
 final class _ComposerGifs extends StatefulWidget {
   const _ComposerGifs({

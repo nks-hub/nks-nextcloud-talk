@@ -4,8 +4,68 @@ const _galleryCount = 36;
 const _expressionPanel = Key('inline-emoji-panel');
 const _gifSearch = Key('giphy-search');
 const _gifGrid = PageStorageKey<String>('giphy-grid');
+final _animatedGif = base64Decode(
+  'R0lGODlhAQABAIAAAAAAAP///yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwA'
+  'AAAAAQABAAACAkQBACH5BAAKAAAALAAAAAABAAEAAAICTAEAOw==',
+);
 
 void _registerGiphyGalleryTests() {
+  testWidgets(
+    'stickers tab sends one normal PNG and keeps the composer draft',
+    (tester) async {
+      _galleryWindow(tester, const Size(320, 660));
+      final harness = (await tester.runAsync(_ComposerHarness.create))!;
+      _addHarnessTearDown(tester, harness);
+      final library = StickerLibrary(directory: harness.attachmentRoot);
+      addTearDown(library.dispose);
+      final entry = (await tester.runAsync(
+        () => library.save(AccountId.parse(harness.account.id), tinyPng),
+      ))!;
+      await tester.pumpWidget(
+        harness.app(
+          wrapInScaffold: true,
+          overrides: [
+            stickerLibraryProvider.overrideWithValue(library),
+            emojiUsageStoreProvider.overrideWithValue(
+              FileEmojiUsageStore(directory: harness.attachmentRoot),
+            ),
+            giphyRepositoryProvider.overrideWith(
+              (_, _) => fail('Opening stickers must not load GIFs'),
+            ),
+          ],
+        ),
+      );
+      await _pumpUntil(tester, () => _galleryEnabled(tester));
+      await tester.enterText(
+        find.byKey(const Key('chat-composer')),
+        'Still writing',
+      );
+      await _openEmojiPanel(tester);
+      final tab = find.byKey(const Key('composer-sticker-tab'));
+      expect(tab.hitTestable(), findsOneWidget);
+      await tester.tap(tab);
+      final tile = find.byKey(ValueKey(entry.id));
+      await _pumpUntil(tester, () => tile.hitTestable().evaluate().isNotEmpty);
+      await tester.tap(tile);
+      await _pumpUntil(tester, () => harness.finalizedMetadata.isNotEmpty);
+      expect(harness.uploadedAttachments.single, orderedEquals(tinyPng));
+      expect(
+        harness.finalizedFileNames.single,
+        matches(r'^owntalk-sticker-[0-9a-f-]+\.png$'),
+      );
+      expect(harness.finalizedMetadata.single, isEmpty);
+      expect(harness.sentMessages, isEmpty);
+      expect(_composer(tester).text, 'Still writing');
+      expect(find.byKey(_expressionPanel), findsNothing);
+      expect(tester.takeException(), isNull);
+      await _unmountComposer(tester);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.windows,
+    }),
+  );
+
   testWidgets(
     'portrait GIF gallery keeps six complete previews with the IME',
     (tester) async {
