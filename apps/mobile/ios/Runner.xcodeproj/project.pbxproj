@@ -36,6 +36,10 @@
 		A5E000000000000000000002 /* AppleIncomingShareChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E000000000000000000102 /* AppleIncomingShareChannel.swift */; };
 		917AFDCEF28CCEE0482F1690 /* CallAudioInterruptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A22D974F28A45D0ED883163 /* CallAudioInterruptions.swift */; };
 		C11B0A2D2F00000000000001 /* ClipboardImageChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B0A2D2F00000000000002 /* ClipboardImageChannel.swift */; };
+		F9C1D7EB257E5C2C14AD809B /* StickerPhotoPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACC87ADDA4CACBBD75A73B0A /* StickerPhotoPicker.swift */; };
+		8361D4F7CB18BEC0D8FBDF8E /* LiveStickerRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E2C2CD79E42DF37C4BF9C30 /* LiveStickerRenderer.swift */; };
+		5B598677966CD9802AC61142 /* StickerSubject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1447C40F6360BDA10BFD7956 /* StickerSubject.swift */; };
+		60E36F6C00191ADF28CF2D03 /* StickerSubjectChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5724228E23C5F84E52B9937A /* StickerSubjectChannel.swift */; };
 		B1C0FE4001CA11F0AA010001 /* CallPushKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0FE4001CA11F0AA010002 /* CallPushKit.swift */; };
 		B1C0FE4001CA11F0AA010011 /* CallPictureInPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0FE4001CA11F0AA010012 /* CallPictureInPicture.swift */; };
 		A5E000000000000000000003 /* AppleIncomingShareInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E000000000000000000101 /* AppleIncomingShareInbox.swift */; };
@@ -160,6 +164,10 @@
 		A5E000000000000000000102 /* AppleIncomingShareChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleIncomingShareChannel.swift; sourceTree = "<group>"; };
 		4A22D974F28A45D0ED883163 /* CallAudioInterruptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAudioInterruptions.swift; sourceTree = "<group>"; };
 		C11B0A2D2F00000000000002 /* ClipboardImageChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardImageChannel.swift; sourceTree = "<group>"; };
+		ACC87ADDA4CACBBD75A73B0A /* StickerPhotoPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerPhotoPicker.swift; sourceTree = "<group>"; };
+		0E2C2CD79E42DF37C4BF9C30 /* LiveStickerRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../apple/LiveStickerRenderer.swift; sourceTree = "<group>"; };
+		1447C40F6360BDA10BFD7956 /* StickerSubject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../apple/StickerSubject.swift; sourceTree = "<group>"; };
+		5724228E23C5F84E52B9937A /* StickerSubjectChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../apple/StickerSubjectChannel.swift; sourceTree = "<group>"; };
 		B1C0FE4001CA11F0AA010002 /* CallPushKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPushKit.swift; sourceTree = "<group>"; };
 		B1C0FE4001CA11F0AA010012 /* CallPictureInPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPictureInPicture.swift; sourceTree = "<group>"; };
 		A5E000000000000000000103 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
@@ -304,6 +312,10 @@
 				A5E000000000000000000102 /* AppleIncomingShareChannel.swift */,
 				4A22D974F28A45D0ED883163 /* CallAudioInterruptions.swift */,
 				C11B0A2D2F00000000000002 /* ClipboardImageChannel.swift */,
+				ACC87ADDA4CACBBD75A73B0A /* StickerPhotoPicker.swift */,
+				0E2C2CD79E42DF37C4BF9C30 /* LiveStickerRenderer.swift */,
+				1447C40F6360BDA10BFD7956 /* StickerSubject.swift */,
+				5724228E23C5F84E52B9937A /* StickerSubjectChannel.swift */,
 				B1C0FE4001CA11F0AA010002 /* CallPushKit.swift */,
 				B1C0FE4001CA11F0AA010012 /* CallPictureInPicture.swift */,
 				C04A91B12F00000000000002 /* ContactPickerChannel.swift */,
@@ -744,6 +756,10 @@
 				A5E000000000000000000002 /* AppleIncomingShareChannel.swift in Sources */,
 				917AFDCEF28CCEE0482F1690 /* CallAudioInterruptions.swift in Sources */,
 				C11B0A2D2F00000000000001 /* ClipboardImageChannel.swift in Sources */,
+				F9C1D7EB257E5C2C14AD809B /* StickerPhotoPicker.swift in Sources */,
+				8361D4F7CB18BEC0D8FBDF8E /* LiveStickerRenderer.swift in Sources */,
+				5B598677966CD9802AC61142 /* StickerSubject.swift in Sources */,
+				60E36F6C00191ADF28CF2D03 /* StickerSubjectChannel.swift in Sources */,
 				B1C0FE4001CA11F0AA010001 /* CallPushKit.swift in Sources */,
 				B1C0FE4001CA11F0AA010011 /* CallPictureInPicture.swift in Sources */,
 			);

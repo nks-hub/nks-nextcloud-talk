@@ -121,10 +121,12 @@ final class AppleDeepLinkDelivery {
   private var incomingShareChannel: AppleIncomingShareChannel?
   private var callAudioInterruptions: CallAudioInterruptions?
   private var clipboardImageChannel: ClipboardImageChannel?
+  private var stickerSubjectChannel: StickerSubjectChannel?
+  private var stickerPhotoPicker: StickerPhotoPicker?
   private var callPictureInPicture: CallPictureInPicture?
   /// Built at launch, not with the engine: a VoIP push can arrive at a
   /// terminated app, and iOS requires the call to be reported to CallKit from
-  /// inside that delivery — long before Flutter exists.
+  /// inside that delivery â€” long before Flutter exists.
   let callPushKit = CallPushKit()
   private var backgroundDrainChannel: FlutterMethodChannel?
 
@@ -134,7 +136,7 @@ final class AppleDeepLinkDelivery {
   ) -> Bool {
     // Must be set before `super`'s own launch handling returns, so a tap
     // that cold-launched the app is not delivered before anything is
-    // listening for it — iOS holds it until a delegate exists.
+    // listening for it â€” iOS holds it until a delegate exists.
     UNUserNotificationCenter.current().delegate = self
     registerNotificationCategories()
     registerBackgroundDrainTask()
@@ -197,7 +199,7 @@ final class AppleDeepLinkDelivery {
 
   /// Registering ahead of time (rather than only when permission is granted)
   /// costs nothing and means a category is never missing because of
-  /// ordering — `UNUserNotificationCenter.setNotificationCategories` is safe
+  /// ordering â€” `UNUserNotificationCenter.setNotificationCategories` is safe
   /// to call before authorization is requested.
   private func registerNotificationCategories() {
     let reply = UNTextInputNotificationAction(
@@ -221,12 +223,12 @@ final class AppleDeepLinkDelivery {
 
   /// Routes a tapped push notification to the conversation it decrypted to,
   /// via `pushOpens` (cold start included), or, for the Reply/Mark-as-read
-  /// banner actions, hands the action straight to Dart — both carrying the
+  /// banner actions, hands the action straight to Dart â€” both carrying the
   /// `accountId` the Notification Service Extension already established by
   /// decrypting the push, not a host to be matched back to an account here.
   ///
   /// The route only exists because the extension decrypted it and stashed it
-  /// in `PushNotificationRouteStore` (`content.userInfo` cannot carry it —
+  /// in `PushNotificationRouteStore` (`content.userInfo` cannot carry it â€”
   /// see that type's doc comment). A push with no matching route (decrypt
   /// failed, or this build predates route tracking) is silently not routed
   /// rather than treated as an error.
@@ -236,7 +238,7 @@ final class AppleDeepLinkDelivery {
   /// does its own routing first and then defers to `super` for that
   /// forwarding and the single `completionHandler()` call, instead of also
   /// calling it here. A Reply/Mark-as-read action instead waits for Dart to
-  /// finish before calling the completion handler at all — iOS gives this
+  /// finish before calling the completion handler at all â€” iOS gives this
   /// method a limited window to keep the app alive for exactly that, and
   /// letting `super` release the handler immediately risked the process
   /// being suspended before the reply actually sent.
@@ -318,6 +320,10 @@ final class AppleDeepLinkDelivery {
     callAudioInterruptions = CallAudioInterruptions(
       messenger: engineBridge.applicationRegistrar.messenger()
     )
+    stickerPhotoPicker?.dispose()
+    stickerPhotoPicker = StickerPhotoPicker(messenger: engineBridge.applicationRegistrar.messenger(), presenter: ContactPickerChannel.activeViewController)
+    stickerSubjectChannel?.dispose()
+    stickerSubjectChannel = StickerSubjectChannel(messenger: engineBridge.applicationRegistrar.messenger())
     clipboardImageChannel?.dispose()
     clipboardImageChannel = ClipboardImageChannel(
       messenger: engineBridge.applicationRegistrar.messenger()
@@ -427,7 +433,7 @@ final class AppleDeepLinkDelivery {
   }
 
   /// Generates (or reuses) this account's push device key and returns its
-  /// public half as PEM. `arguments` must be `{"handle": String}` — an
+  /// public half as PEM. `arguments` must be `{"handle": String}` â€” an
   /// opaque, already-hashed identifier the Dart side derives from the
   /// account id, since a raw account id may contain characters a Keychain
   /// application tag should not carry.
@@ -465,7 +471,7 @@ final class AppleDeepLinkDelivery {
   /// Records which account owns `handle`'s device key, so the Notification
   /// Service Extension learns the account directly once a candidate key
   /// decrypts a push, instead of it being reconstructed later from a server
-  /// host — which is ambiguous with two accounts on one server. `arguments`
+  /// host â€” which is ambiguous with two accounts on one server. `arguments`
   /// must be `{"handle": String, "accountId": String}`.
   /// Leaves the names of the rooms this account knows where the Notification
   /// Service Extension can read them.

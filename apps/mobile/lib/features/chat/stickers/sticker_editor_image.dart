@@ -3,7 +3,9 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
+import 'package:flutter/foundation.dart' show compute;
 
+import 'sticker_editor_effect.dart';
 import 'sticker_editor_mask.dart';
 
 const stickerEdge = 512;
@@ -74,17 +76,20 @@ final class StickerLayer {
   final ui.Image image;
   final Rect bounds;
 
-  static Future<StickerLayer> fromMask(StickerMask mask) async {
-    final rgba = Uint8List(mask.pixels.length);
+  static Future<StickerLayer> fromMask(
+    StickerMask mask, {
+    StickerEffect effect = StickerEffect.original,
+  }) async {
+    final rgba = switch (effect) {
+      StickerEffect.original ||
+      StickerEffect.outline => stickerEffectPixels(mask, effect),
+      _ => await compute(_effectBytes, (mask, effect)),
+    };
     var left = mask.width, top = mask.height, right = -1, bottom = -1;
     for (var i = 0; i < mask.coverage.length; i++) {
       final offset = i * 4;
-      final a = (mask.pixels[offset + 3] * mask.coverage[i] + 127) ~/ 255;
+      final a = rgba[offset + 3];
       if (a == 0) continue;
-      for (var c = 0; c < 3; c++) {
-        rgba[offset + c] = (mask.pixels[offset + c] * a + 127) ~/ 255;
-      }
-      rgba[offset + 3] = a;
       final x = i % mask.width, y = i ~/ mask.width;
       left = math.min(left, x);
       right = math.max(right, x);
@@ -118,6 +123,9 @@ final class StickerLayer {
     }
   }
 }
+
+Uint8List _effectBytes((StickerMask, StickerEffect) job) =>
+    stickerEffectPixels(job.$1, job.$2);
 
 void paintStickerLayer(
   Canvas canvas,
@@ -248,6 +256,7 @@ Future<Uint8List> exportSticker(
   required String caption,
   required TextDirection direction,
   bool preserveCanvas = false,
+  int outputEdge = stickerEdge,
 }) async {
   if (layer.bounds.isEmpty) throw const FormatException('Nothing selected');
   Future<Uint8List> encode(ui.Image image) async {
@@ -260,7 +269,7 @@ Future<Uint8List> exportSticker(
     return encode(layer.image);
   }
   final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder);
+  final canvas = Canvas(recorder)..scale(outputEdge / stickerEdge);
   paintStickerComposition(
     canvas,
     layer,
@@ -272,7 +281,7 @@ Future<Uint8List> exportSticker(
   final picture = recorder.endRecording();
   ui.Image? image;
   try {
-    image = await picture.toImage(stickerEdge, stickerEdge);
+    image = await picture.toImage(outputEdge, outputEdge);
     return await encode(image);
   } finally {
     image?.dispose();

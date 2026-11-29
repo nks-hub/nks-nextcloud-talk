@@ -24,6 +24,8 @@
 		B20000000000000000000003 /* Sparkle-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000004 /* Sparkle-LICENSE.txt */; };
 		B20000000000000000000001 /* DesktopUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000002 /* DesktopUpdater.swift */; };
 		B20000000000000000000003 /* ClipboardImageChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000004 /* ClipboardImageChannel.swift */; };
+		42CD7ED0FC0E9418264B481A /* StickerSubject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 654C7D0672C5555C33C8FEBA /* StickerSubject.swift */; };
+		CD9DD780F410B29DE825BD70 /* StickerSubjectChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EFB5118011937C30B468735 /* StickerSubjectChannel.swift */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		CA9700010000000000000001 /* ScreenCaptureTests.m in Sources */ = {isa = PBXBuildFile; fileRef = CA9700010000000000000002 /* ScreenCaptureTests.m */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
@@ -97,6 +99,8 @@
 		B20000000000000000000004 /* Sparkle-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Sparkle-LICENSE.txt"; path = Pods/Sparkle/LICENSE; sourceTree = SOURCE_ROOT; };
 		B20000000000000000000002 /* DesktopUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopUpdater.swift; sourceTree = "<group>"; };
 		B20000000000000000000004 /* ClipboardImageChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardImageChannel.swift; sourceTree = "<group>"; };
+		654C7D0672C5555C33C8FEBA /* StickerSubject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../apple/StickerSubject.swift; sourceTree = "<group>"; };
+		1EFB5118011937C30B468735 /* StickerSubjectChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../apple/StickerSubjectChannel.swift; sourceTree = "<group>"; };
 		0543F8935B8E3A7A6EA86B68 /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
@@ -238,6 +242,8 @@
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				B20000000000000000000002 /* DesktopUpdater.swift */,
 				B20000000000000000000004 /* ClipboardImageChannel.swift */,
+				654C7D0672C5555C33C8FEBA /* StickerSubject.swift */,
+				1EFB5118011937C30B468735 /* StickerSubjectChannel.swift */,
 				B20000000000000000000004 /* Sparkle-LICENSE.txt */,
 				A1000000000000000000000C /* ApplePushDelivery.swift */,
 				A1000000000000000000000D /* PushDeviceKeyStore.swift */,
@@ -555,6 +561,8 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				B20000000000000000000001 /* DesktopUpdater.swift in Sources */,
 				B20000000000000000000003 /* ClipboardImageChannel.swift in Sources */,
+				42CD7ED0FC0E9418264B481A /* StickerSubject.swift in Sources */,
+				CD9DD780F410B29DE825BD70 /* StickerSubjectChannel.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 				A10000000000000000000001 /* ApplePushDelivery.swift in Sources */,

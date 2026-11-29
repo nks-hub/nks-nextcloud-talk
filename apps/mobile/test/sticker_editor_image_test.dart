@@ -3,11 +3,67 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextcloudtalk/features/chat/stickers/sticker_editor_effect.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_editor_image.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_editor_mask.dart';
+import 'package:nextcloudtalk/features/chat/stickers/sticker_editor_subject.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'each finish changes the exported artwork while retaining its silhouette',
+    () async {
+      const side = 24;
+      final rgba = Uint8List(side * side * 4);
+      for (var y = 4; y < 20; y++) {
+        for (var x = 4; x < 20; x++) {
+          rgba.setRange((y * side + x) * 4, (y * side + x) * 4 + 4, [
+            60 + x * 5,
+            78 + y * 4,
+            123,
+            255,
+          ]);
+        }
+      }
+      final mask = StickerMask(side, side, rgba, selectAll: true);
+      final finishes = <String>{};
+      for (final effect in StickerEffect.values) {
+        final layer = await StickerLayer.fromMask(mask, effect: effect);
+        addTearDown(layer.image.dispose);
+        final png = await exportSticker(
+          layer,
+          outline: effect == StickerEffect.outline,
+          caption: '',
+          direction: ui.TextDirection.ltr,
+        );
+        finishes.add(base64Encode(png));
+        final art = await StickerSource.decode(png, isSticker: true);
+        addTearDown(art.image.dispose);
+        expect(art.mask.pixels[3], 0);
+        expect(art.mask.pixels[(256 * 512 + 256) * 4 + 3], 255);
+      }
+      expect(finishes, hasLength(StickerEffect.values.length));
+    },
+  );
+
+  test(
+    'an uncertain automatic selection keeps the manual editor available',
+    () {
+      const side = 32;
+      final rgba = Uint8List(side * side * 4);
+      for (var i = 0; i < side * side; i++) {
+        rgba.setRange(i * 4, i * 4 + 4, [120, 80, 60, 255]);
+      }
+      final mask = StickerMask(side, side, rgba, selectAll: false);
+      expect(simpleStickerSubject(mask), isNull);
+      for (var x = 0; x < side; x++) {
+        rgba[x * 4] = x.isEven ? 0 : 255;
+      }
+      expect(simpleStickerSubject(mask), isNull);
+      expect(mask.coverage.every((a) => a == 0), isTrue);
+    },
+  );
 
   test(
     'box follows a two-color subject and leaves adjacent objects and transparent holes out',
