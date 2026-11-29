@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'sticker_editor_mask.dart';
+import 'sticker_desktop_subject.dart';
 import 'sticker_subject_estimate.dart';
 
 const _channel = MethodChannel('com.nkshub.nextcloudtalk/sticker_subject');
@@ -30,14 +31,22 @@ Future<Uint8List?> liftStickerSubject(
     final subject = await _nativeSubject(mask, x: x, y: y);
     if (subject != null) return subject;
   }
-  return compute(_offlineSubject, (mask, x, y));
+  final desktop =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux);
+  return compute(_offlineSubject, (mask, x, y, desktop));
 }
 
-Uint8List? _offlineSubject((StickerMask, int?, int?) input) {
-  final (mask, x, y) = input;
+Uint8List? _offlineSubject((StickerMask, int?, int?, bool) input) {
+  final (mask, x, y, desktop) = input;
   if (x == null && y == null) {
     final simple = _simpleBackdrop(mask);
     if (simple != null) return simple;
+  }
+  if (desktop) {
+    final found = desktopStickerSubject(mask, x: x, y: y);
+    if (found != null) return found;
   }
   return estimateStickerSubject(mask, x: x, y: y);
 }

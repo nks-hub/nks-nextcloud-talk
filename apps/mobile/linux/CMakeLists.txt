@@ -126,3 +126,6 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+# Local subject recognition for the sticker editor.
+add_subdirectory("../desktop/sticker_subject" "sticker_subject")

@@ -1,0 +1,7 @@
+U-2-Net (U2NETP) by Xuebin Qin and contributors
+https://github.com/xuebinqin/U-2-Net
+Model weights licensed under Apache License 2.0.
+ONNX conversion from rembg: https://github.com/danielgatis/rembg
+Weights are distributed unmodified.
+
+ONNX Runtime is copyright Microsoft Corporation. See LICENSE and ThirdPartyNotices.txt.
