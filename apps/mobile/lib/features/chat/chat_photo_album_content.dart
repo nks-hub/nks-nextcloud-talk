@@ -99,6 +99,17 @@ final class ChatPhotoAlbumContent extends ConsumerWidget {
       );
     final images = messages.map((m) => chatGalleryImage(account, m)!).toList();
     final visibleCount = math.min(4, messages.length);
+    Widget photoSurface(int index, Widget photo) {
+      final message = messages[index];
+      return StickerBubbleSurface(
+        account: account,
+        room: message.roomToken.value,
+        target: message.messageId,
+        overlayRestoreButton: true,
+        child: photo,
+      );
+    }
+
     void open(int index) {
       final navigator = Navigator.of(context);
       final opener = ref.read(appSettingsOpenerProvider);
@@ -109,8 +120,28 @@ final class ChatPhotoAlbumContent extends ConsumerWidget {
           images: images,
           initialIndex: index,
           repository: ref.read(chatMediaRepositoryProvider),
+          photoSurface: photoSurface,
           openAppSettings: opener.open,
           onImageActions: (index) {
+            if (!context.mounted) {
+              navigator.pop();
+              return;
+            }
+            if (index >= visibleCount &&
+                ref
+                        .read(stickerPlacementSupportProvider(account.id))
+                        .valueOrNull ==
+                    true) {
+              final photo = messages[index];
+              ref
+                  .read(
+                    stickerPlacementsProvider((
+                      accountId: account.id,
+                      roomToken: photo.roomToken.value,
+                    )),
+                  )
+                  .retainGalleryPreview(photo.messageId);
+            }
             navigator.pop();
             onMessageActions(messages[index]);
           },
@@ -169,28 +200,39 @@ final class ChatPhotoAlbumContent extends ConsumerWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    _ChatAttachment(
-                      account: account,
-                      parameter: parameter,
-                      roomToken: message.roomToken.value,
-                      messageId: message.messageId,
-                      index: 0,
-                      compact: true,
-                      onOpenImage: () => open(index),
+                    photoSurface(
+                      index,
+                      _ChatAttachment(
+                        account: account,
+                        parameter: parameter,
+                        roomToken: message.roomToken.value,
+                        messageId: message.messageId,
+                        index: 0,
+                        compact: true,
+                        onOpenImage: () => open(index),
+                      ),
                     ),
                     if (index == visibleCount - 1 &&
                         messages.length > visibleCount)
-                      Material(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(10),
-                        child: InkWell(
-                          onTap: () => open(index),
-                          child: Center(
-                            child: Text(
-                              '+${messages.length - visibleCount}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 32,
+                      PositionedDirectional(
+                        end: 6,
+                        bottom: 6,
+                        child: Material(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            onTap: () => open(index),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              child: Text(
+                                '+${messages.length - visibleCount}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                ),
                               ),
                             ),
                           ),

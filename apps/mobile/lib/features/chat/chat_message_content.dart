@@ -25,6 +25,7 @@ import 'chat_context_menu.dart';
 import 'chat_selection.dart';
 import 'emoji_only_message.dart';
 import 'stickers/sticker_attachment.dart';
+import 'stickers/sticker_surface.dart';
 import 'voice_duration.dart';
 import 'voice_waveform.dart';
 import 'location_map.dart';

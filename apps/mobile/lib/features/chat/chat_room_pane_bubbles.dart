@@ -265,7 +265,10 @@ final class _MessageBubble extends StatelessWidget {
         ),
       ),
     );
-    final surface = message.deleted || message.messageId <= 0
+    final surface =
+        message.deleted ||
+            message.messageId <= 0 ||
+            content is ChatPhotoAlbumContent
         ? bubbleContent
         : StickerBubbleSurface(
             account: account,

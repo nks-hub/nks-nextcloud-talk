@@ -36,6 +36,7 @@ Future<void> showAuthenticatedImageGallery(
   required ChatMediaRepository repository,
   Future<bool> Function()? openAppSettings,
   ValueChanged<int>? onImageActions,
+  Widget Function(int index, Widget photo)? photoSurface,
   ValueChanged<int>? onOpenFile,
   ValueChanged<int>? onForward,
 }) => Navigator.of(context).push<void>(
@@ -49,6 +50,7 @@ Future<void> showAuthenticatedImageGallery(
       repository: repository,
       openAppSettings: openAppSettings,
       onImageActions: onImageActions,
+      photoSurface: photoSurface,
       onOpenFile: onOpenFile,
       onForward: onForward,
     ),
@@ -65,6 +67,7 @@ final class AuthenticatedImageGallery extends StatefulWidget {
     this.exporter = const PlatformChatImageExporter(),
     this.openAppSettings,
     this.onImageActions,
+    this.photoSurface,
     this.onOpenFile,
     this.onForward,
     this.onOpenSource,
@@ -80,6 +83,7 @@ final class AuthenticatedImageGallery extends StatefulWidget {
   final ChatImageExporter exporter;
   final Future<bool> Function()? openAppSettings;
   final ValueChanged<int>? onImageActions;
+  final Widget Function(int index, Widget photo)? photoSurface;
 
   /// Right-click commands for the picture at an index, see
   /// [AuthenticatedImageViewer.onOpenFile].
@@ -162,6 +166,9 @@ final class _AuthenticatedImageGalleryState
                   originalUri: image.originalUri,
                   originalContentType: image.contentType,
                   imageName: image.name,
+                  photoSurface: widget.photoSurface == null
+                      ? null
+                      : (photo) => widget.photoSurface!(index, photo),
                   noteTarget: image.noteTarget,
                   repository: widget.repository,
                   exporter: widget.exporter,

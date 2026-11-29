@@ -60,14 +60,32 @@ class RoomStickerPlacements extends ChangeNotifier {
   final Future<Map<String, dynamic>> Function(List<int> ids) load;
   final _targets = <int, int>{};
   final _previews = <int, Set<GlobalKey>>{};
+  ({int target, Future<StickerTargetPreview?> preview})? _galleryPreview;
 
-  void _attachPreview(int id, GlobalKey key) => (_previews[id] ??= {}).add(key);
+  void _attachPreview(int id, GlobalKey key) {
+    (_previews[id] ??= {}).add(key);
+    if (_galleryPreview?.target == id) _galleryPreview = null;
+  }
+
   void _detachPreview(int id, GlobalKey key) {
     _previews[id]?.remove(key);
     if (_previews[id]?.isEmpty == true) _previews.remove(id);
   }
 
-  Future<StickerTargetPreview?> preview(int target) async {
+  // The menu closes the gallery before its action runs. A photo behind +N
+  // has no remaining tile in the timeline to capture at that point.
+  void retainGalleryPreview(int target) {
+    _galleryPreview = (target: target, preview: _capturePreview(target));
+  }
+
+  Future<StickerTargetPreview?> preview(int target) {
+    final previous = _galleryPreview;
+    _galleryPreview = null;
+    if (previous != null && previous.target == target) return previous.preview;
+    return _capturePreview(target);
+  }
+
+  Future<StickerTargetPreview?> _capturePreview(int target) async {
     final key = _previews[target]?.lastOrNull;
     final box = key?.currentContext?.findRenderObject();
     if (box is! RenderRepaintBoundary || !box.hasSize || box.size.isEmpty) {
@@ -214,11 +232,13 @@ class StickerBubbleSurface extends ConsumerWidget {
     required this.room,
     required this.target,
     required this.child,
+    this.overlayRestoreButton = false,
   });
   final StoredAccount account;
   final String room;
   final int target;
   final Widget child;
+  final bool overlayRestoreButton;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(stickerPlacementSupportProvider(account.id)).valueOrNull !=
@@ -237,6 +257,7 @@ class StickerBubbleSurface extends ConsumerWidget {
           ref.watch(windowActiveProvider),
       account: account,
       id: target,
+      overlayRestoreButton: overlayRestoreButton,
       child: child,
     );
   }
@@ -249,12 +270,14 @@ class _TargetView extends StatefulWidget {
     required this.active,
     required this.account,
     required this.id,
+    required this.overlayRestoreButton,
     required this.child,
   });
   final RoomStickerPlacements data;
   final bool active;
   final StoredAccount account;
   final int id;
+  final bool overlayRestoreButton;
   final Widget child;
   @override
   State<_TargetView> createState() => _TargetState();
@@ -305,6 +328,23 @@ class _TargetState extends State<_TargetView> {
       if (items.isEmpty) return child!;
       final label = AppLocalizations.of(context).stickerReveal;
       if (hidden) {
+        if (widget.overlayRestoreButton) {
+          return Stack(
+            fit: StackFit.passthrough,
+            children: [
+              child!,
+              PositionedDirectional(
+                top: 0,
+                end: 0,
+                child: IconButton.filledTonal(
+                  tooltip: AppLocalizations.of(context).stickerShowAgain,
+                  onPressed: () => setState(() => hidden = false),
+                  icon: const Icon(Icons.layers_outlined),
+                ),
+              ),
+            ],
+          );
+        }
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -319,6 +359,9 @@ class _TargetState extends State<_TargetView> {
         );
       }
       return Stack(
+        fit: widget.overlayRestoreButton
+            ? StackFit.passthrough
+            : StackFit.loose,
         children: [
           child!,
           Positioned.fill(

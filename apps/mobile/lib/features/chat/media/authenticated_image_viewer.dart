@@ -66,6 +66,7 @@ final class AuthenticatedImageViewer extends StatefulWidget {
     this.exporter = const PlatformChatImageExporter(),
     this.openAppSettings,
     this.onZoomChanged,
+    this.photoSurface,
     this.autofocus = true,
     this.onOpenFile,
     this.onForward,
@@ -87,6 +88,7 @@ final class AuthenticatedImageViewer extends StatefulWidget {
   final ChatImageExporter exporter;
   final Future<bool> Function()? openAppSettings;
   final ValueChanged<bool>? onZoomChanged;
+  final Widget Function(Widget photo)? photoSurface;
   final bool autofocus;
 
   /// Extra right-click commands the opener can carry out for this picture:
@@ -449,6 +451,13 @@ final class _AuthenticatedImageViewerState
               if (snapshot.hasError || image == null) {
                 return _ImageLoadFailure(onRetry: _retry);
               }
+              final photo = proportionalMemoryImage(
+                bytes: image.body,
+                key: const Key('authenticated-image-fullscreen'),
+                maxEdge: 2048,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => _ImageLoadFailure(onRetry: _retry),
+              );
               return Semantics(
                 image: true,
                 label: widget.imageName,
@@ -474,14 +483,7 @@ final class _AuthenticatedImageViewerState
                       },
                       child: SizedBox.expand(
                         child: Center(
-                          child: proportionalMemoryImage(
-                            bytes: image.body,
-                            key: const Key('authenticated-image-fullscreen'),
-                            maxEdge: 2048,
-                            gaplessPlayback: true,
-                            errorBuilder: (_, _, _) =>
-                                _ImageLoadFailure(onRetry: _retry),
-                          ),
+                          child: widget.photoSurface?.call(photo) ?? photo,
                         ),
                       ),
                     );
