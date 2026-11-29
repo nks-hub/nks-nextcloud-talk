@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 
+import 'sticker_image.dart';
+
 const stickerPlacementFeature = 'chat.stickerPlacements';
 
 @immutable
@@ -221,7 +223,7 @@ class _StickerPlacementEditorState extends State<_StickerPlacementEditor> {
                                 StickerOnSurface(
                                   position: position,
                                   size: size,
-                                  child: Image.memory(
+                                  child: StickerImage.memory(
                                     widget.bytes,
                                     fit: BoxFit.contain,
                                   ),

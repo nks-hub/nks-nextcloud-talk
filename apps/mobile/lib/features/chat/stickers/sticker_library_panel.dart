@@ -6,6 +6,7 @@ import 'package:talk_protocol/talk_protocol.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
 import 'sticker_drag.dart';
+import 'sticker_image.dart';
 import 'sticker_library.dart';
 
 export 'sticker_drag.dart'
@@ -231,17 +232,38 @@ final class _StickerLibraryPanelState extends State<StickerLibraryPanel> {
   }
 }
 
-Widget _preview(LibrarySticker entry) => Image(
-  image: ResizeImage(
-    FileImage(entry.file),
-    width: 192,
-    height: 192,
-    policy: ResizeImagePolicy.fit,
-  ),
-  fit: BoxFit.contain,
-  excludeFromSemantics: true,
-  errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
-);
+Widget _preview(LibrarySticker entry) =>
+    _LibraryPreview(key: ValueKey(entry.file.path), entry: entry);
+
+class _LibraryPreview extends StatefulWidget {
+  const _LibraryPreview({required super.key, required this.entry});
+  final LibrarySticker entry;
+
+  @override
+  State<_LibraryPreview> createState() => _LibraryPreviewState();
+}
+
+class _LibraryPreviewState extends State<_LibraryPreview> {
+  Future<Uint8List>? _bytes;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Uint8List>(
+      future: _bytes ??= widget.entry.readBytes(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Icon(Icons.broken_image_outlined);
+        final bytes = snapshot.data;
+        return bytes == null
+            ? const SizedBox.shrink()
+            : StickerImage.memory(
+                bytes,
+                excludeFromSemantics: true,
+                decodeEdge: 192,
+              );
+      },
+    );
+  }
+}
 
 final class _StickerTile extends StatelessWidget {
   const _StickerTile({

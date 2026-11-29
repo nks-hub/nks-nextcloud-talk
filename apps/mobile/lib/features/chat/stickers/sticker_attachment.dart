@@ -7,6 +7,7 @@ import '../../../app_providers.dart';
 import '../../../data/app_database.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import 'sticker_library.dart';
+import 'sticker_image.dart';
 
 bool isStickerFile(String name, String? mime) =>
     mime == 'image/png' &&
@@ -54,12 +55,10 @@ class ChatStickerAttachment extends ConsumerWidget {
           button: onOpen != null,
           child: GestureDetector(
             onTap: onOpen,
-            child: Image.memory(
+            child: StickerImage.memory(
               data,
               fit: BoxFit.contain,
               excludeFromSemantics: true,
-              errorBuilder: (_, _, _) =>
-                  const Icon(Icons.broken_image_outlined),
             ),
           ),
         ),
