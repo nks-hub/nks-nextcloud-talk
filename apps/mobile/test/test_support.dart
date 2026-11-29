@@ -227,6 +227,12 @@ Map<String, Object?> capabilitiesJson({
 }
 
 Object? readFixtureJson(String relativePath) {
+  // A device test can embed the same contract responses used on the host.
+  const embedded = String.fromEnvironment('OWNTALK_TEST_CONTRACTS');
+  if (embedded.isNotEmpty) {
+    final fixtures = jsonDecode(embedded) as Map<String, dynamic>;
+    if (fixtures.containsKey(relativePath)) return fixtures[relativePath];
+  }
   return jsonDecode(File('../../contracts/$relativePath').readAsStringSync());
 }
 
