@@ -78,8 +78,10 @@ com.google.android.gms:play-services-base:18.9.0	LicenseRef-Android-SDK	android-
 com.google.android.gms:play-services-basement:18.9.0	LicenseRef-Android-SDK	android-sdk-license.txt	30d5e5bce1cb2e1ab783365b2f49cfbb128dddd6be5d81e9adcaa6bbcd97c71a
 com.google.android.gms:play-services-cloud-messaging:17.4.0	LicenseRef-Android-SDK	android-sdk-license.txt	30d5e5bce1cb2e1ab783365b2f49cfbb128dddd6be5d81e9adcaa6bbcd97c71a
 com.google.android.gms:play-services-location:21.2.0	LicenseRef-Android-SDK	android-sdk-license.txt	30d5e5bce1cb2e1ab783365b2f49cfbb128dddd6be5d81e9adcaa6bbcd97c71a
+com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1	LicenseRef-Google-ML-Kit	google-ml-kit-terms.txt	af13800170c4b1022c3dffd777a633bb088c57c78010e659513d13df519d11ef
 com.google.android.gms:play-services-stats:17.0.2	LicenseRef-Android-SDK	android-sdk-license.txt	30d5e5bce1cb2e1ab783365b2f49cfbb128dddd6be5d81e9adcaa6bbcd97c71a
 com.google.android.gms:play-services-tasks:18.4.0	LicenseRef-Android-SDK	android-sdk-license.txt	30d5e5bce1cb2e1ab783365b2f49cfbb128dddd6be5d81e9adcaa6bbcd97c71a
+com.google.android.odml:image:1.0.0-beta1	LicenseRef-Android-SDK	android-sdk-license.txt	30d5e5bce1cb2e1ab783365b2f49cfbb128dddd6be5d81e9adcaa6bbcd97c71a
 com.google.auto.value:auto-value-annotations:1.6.3	Apache-2.0	apache-2.0.txt	65e7ce63d83ef0a5aa7b8a568f0524b7d0943179257f4ba086c4a126d57f08fa
 com.google.code.findbugs:jsr305:3.0.2	Apache-2.0	apache-2.0.txt	65e7ce63d83ef0a5aa7b8a568f0524b7d0943179257f4ba086c4a126d57f08fa
 com.google.code.gson:gson:2.13.2	Apache-2.0	apache-2.0.txt	65e7ce63d83ef0a5aa7b8a568f0524b7d0943179257f4ba086c4a126d57f08fa
@@ -102,6 +104,9 @@ com.google.guava:failureaccess:1.0.3	Apache-2.0	apache-2.0.txt	65e7ce63d83ef0a5a
 com.google.guava:guava:33.5.0-android	Apache-2.0	apache-2.0.txt	65e7ce63d83ef0a5aa7b8a568f0524b7d0943179257f4ba086c4a126d57f08fa
 com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava	Apache-2.0	apache-2.0.txt	65e7ce63d83ef0a5aa7b8a568f0524b7d0943179257f4ba086c4a126d57f08fa
 com.google.j2objc:j2objc-annotations:3.1	Apache-2.0	apache-2.0.txt	65e7ce63d83ef0a5aa7b8a568f0524b7d0943179257f4ba086c4a126d57f08fa
+com.google.mlkit:common:18.10.0	LicenseRef-Google-ML-Kit	google-ml-kit-terms.txt	af13800170c4b1022c3dffd777a633bb088c57c78010e659513d13df519d11ef
+com.google.mlkit:vision-common:17.3.0	LicenseRef-Google-ML-Kit	google-ml-kit-terms.txt	af13800170c4b1022c3dffd777a633bb088c57c78010e659513d13df519d11ef
+com.google.mlkit:vision-interfaces:16.3.0	LicenseRef-Google-ML-Kit	google-ml-kit-terms.txt	af13800170c4b1022c3dffd777a633bb088c57c78010e659513d13df519d11ef
 com.google.protobuf:protobuf-java:4.33.6	BSD-3-Clause	protobuf-bsd-3-clause.txt	6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d
 com.squareup.okio:okio-jvm:3.4.0	Apache-2.0	apache-2.0.txt	65e7ce63d83ef0a5aa7b8a568f0524b7d0943179257f4ba086c4a126d57f08fa
 io.flutter:arm64_v8a_release:1.0.0-a10d8ac38de835021c8d2f920dbf50a920ccc030	BSD-3-Clause	flutter-bsd-3-clause.txt	a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20

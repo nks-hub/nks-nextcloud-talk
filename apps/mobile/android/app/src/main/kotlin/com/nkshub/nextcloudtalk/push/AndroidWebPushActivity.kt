@@ -35,6 +35,7 @@ import com.nkshub.nextcloudtalk.clipboard.ClipboardImageChannel
 import com.nkshub.nextcloudtalk.contacts.ContactPickerChannel
 import com.nkshub.nextcloudtalk.emoji.EmojiGlyphChannel
 import com.nkshub.nextcloudtalk.stickers.StickerTiltChannel
+import com.nkshub.nextcloudtalk.stickers.StickerSubjectChannel
 import com.nkshub.nextcloudtalk.updates.AndroidInstallSource
 import com.nkshub.nextcloudtalk.window.FlutterWindowInsetsRepair
 import com.nkshub.nextcloudtalk.share.AndroidShareCaptureResult
@@ -59,6 +60,7 @@ class AndroidWebPushActivity : FlutterFragmentActivity() {
     private var contactPickerChannel: ContactPickerChannel? = null
     private var emojiGlyphChannel: EmojiGlyphChannel? = null
     private var stickerTilt: StickerTiltChannel? = null
+    private var stickerSubject: StickerSubjectChannel? = null
     private var clipboardImageChannel: ClipboardImageChannel? = null
     private var installSourceChannel: MethodChannel? = null
     private var backgroundDrainChannel: MethodChannel? = null
@@ -121,6 +123,8 @@ class AndroidWebPushActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         stickerTilt?.dispose()
         stickerTilt = StickerTiltChannel(this, flutterEngine.dartExecutor.binaryMessenger, lifecycle)
+        stickerSubject?.dispose()
+        stickerSubject = StickerSubjectChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         TextSendOwnershipChannel.attach(flutterEngine)
         AttachmentRuntimeChannel.attach(flutterEngine)
         PendingRevocationStorage.attach(flutterEngine, applicationContext)
@@ -497,6 +501,8 @@ class AndroidWebPushActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         stickerTilt?.dispose()
         stickerTilt = null
+        stickerSubject?.dispose()
+        stickerSubject = null
         AndroidWebPushNotifier.detach(notifierListener)
         if (pendingPermissionResult != null) {
             setPermissionAsked(false)

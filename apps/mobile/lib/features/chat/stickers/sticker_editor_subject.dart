@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'sticker_editor_mask.dart';
+import 'sticker_subject_estimate.dart';
 
 const _channel = MethodChannel('com.nkshub.nextcloudtalk/sticker_subject');
 
@@ -10,11 +11,38 @@ Future<Uint8List?> liftStickerSubject(
   int? x,
   int? y,
 }) async {
-  if (kIsWeb ||
-      (defaultTargetPlatform != TargetPlatform.iOS &&
-          defaultTargetPlatform != TargetPlatform.macOS)) {
-    return null;
+  final native =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+  if (x == null && y == null) {
+    switch (await compute(_sourceAlpha, mask)) {
+      case _SourceAlpha.invisible:
+        return null;
+      case _SourceAlpha.cutout:
+        return _keepAlpha(mask);
+      case _SourceAlpha.opaque:
+        break;
+    }
   }
+  if (native) {
+    final subject = await _nativeSubject(mask, x: x, y: y);
+    if (subject != null) return subject;
+  }
+  return compute(_offlineSubject, (mask, x, y));
+}
+
+Uint8List? _offlineSubject((StickerMask, int?, int?) input) {
+  final (mask, x, y) = input;
+  if (x == null && y == null) {
+    final simple = _simpleBackdrop(mask);
+    if (simple != null) return simple;
+  }
+  return estimateStickerSubject(mask, x: x, y: y);
+}
+
+Future<Uint8List?> _nativeSubject(StickerMask mask, {int? x, int? y}) async {
   try {
     final coverage = await _channel.invokeMethod<Uint8List>('lift', {
       'width': mask.width,
@@ -37,20 +65,19 @@ Future<Uint8List?> liftStickerSubject(
 
 /// On platforms without subject recognition, suggest a cutout only when the
 /// file already has transparency or there is a consistent backdrop.
-Uint8List? simpleStickerSubject(StickerMask mask) {
+Uint8List? simpleStickerSubject(StickerMask mask) =>
+    switch (_sourceAlpha(mask)) {
+      _SourceAlpha.invisible => null,
+      _SourceAlpha.cutout => _keepAlpha(mask),
+      _SourceAlpha.opaque => _simpleBackdrop(mask),
+    };
+
+Uint8List? _simpleBackdrop(StickerMask mask) {
   final w = mask.width, h = mask.height;
   final count = w * h;
   final pixels = mask.pixels;
   if (w < 3 || h < 3) return null;
-  var clear = 0, opaque = 0;
-  for (var i = 3; i < pixels.length; i += 4) {
-    if (pixels[i] < 16) clear++;
-    if (pixels[i] >= 128) opaque++;
-  }
-  if (opaque == 0) return null;
-  if (clear > count * .08) {
-    return Uint8List(count)..fillRange(0, count, 255);
-  }
+
   final border = [
     for (var x = 0; x < w; x++) ...[x, (h - 1) * w + x],
     for (var y = 1; y < h - 1; y++) ...[y * w, (y + 1) * w - 1],
@@ -87,4 +114,22 @@ Uint8List? simpleStickerSubject(StickerMask mask) {
   }
   if (count - tail < count * .03 || count - tail > count * .86) return null;
   return Uint8List.fromList([for (final v in visited) v == 0 ? 255 : 0]);
+}
+
+Uint8List _keepAlpha(StickerMask mask) =>
+    Uint8List(mask.width * mask.height)
+      ..fillRange(0, mask.width * mask.height, 255);
+
+enum _SourceAlpha { invisible, cutout, opaque }
+
+_SourceAlpha _sourceAlpha(StickerMask mask) {
+  var clear = 0, opaque = 0;
+  final pixels = mask.pixels;
+  final count = mask.width * mask.height;
+  for (var i = 3; i < pixels.length; i += 4) {
+    if (pixels[i] < 16) clear++;
+    if (pixels[i] >= 128) opaque++;
+  }
+  if (opaque == 0) return _SourceAlpha.invisible;
+  return clear > count * .08 ? _SourceAlpha.cutout : _SourceAlpha.opaque;
 }
