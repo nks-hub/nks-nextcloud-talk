@@ -77,6 +77,8 @@ void _registerPhotoAlbumTests() {
     expectPosition(101, tile(101));
     expect(overlay(104), findsNothing);
     await tester.tap(overlay(101));
+    await tester.pump(const Duration(milliseconds: 70));
+    await tester.tap(overlay(101));
     await tester.pump();
     final restore = find.byTooltip('Show stickers again');
     expect(
@@ -110,6 +112,8 @@ void _registerPhotoAlbumTests() {
     final bounds = tester.getRect(photo);
     expect(bounds.size.aspectRatio, closeTo(320 / 180, .01));
     expectPosition(104, photo);
+    await tester.tap(overlay(104));
+    await tester.pump(const Duration(milliseconds: 70));
     await tester.tap(overlay(104));
     await tester.pump();
     expect(bounds.contains(tester.getCenter(restore)), isTrue);

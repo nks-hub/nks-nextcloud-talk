@@ -243,15 +243,30 @@ void _registerStickerPlacementTests() {
     );
   }
 
-  for (final quickAttach in [false, true]) {
+  for (final mode in [
+    'dragging',
+    'quick attach',
+    'retry',
+    'old server',
+    'no file sharing',
+    'permission denied',
+  ]) {
+    final quickAttach = [
+      'quick attach',
+      'retry',
+      'permission denied',
+    ].contains(mode);
     testWidgets(
-      'placing a sticker by ${quickAttach ? "quick attach" : "dragging"} replies with a confirmed PNG',
+      'placing a sticker with $mode keeps the message timeline intact',
       (tester) async {
         if (!Platform.isAndroid && !Platform.isIOS) {
           _galleryWindow(tester, const Size(410, 840));
         }
         final harness = (await tester.runAsync(_ComposerHarness.create))!;
-        _addHarnessTearDown(tester, harness);
+        var senderClosed = false;
+        addTearDown(() async {
+          if (!senderClosed) await tester.runAsync(harness.close);
+        });
         await tester.runAsync(harness.seedReplyMessage);
         final library = StickerLibrary(directory: harness.attachmentRoot);
         addTearDown(library.dispose);
@@ -260,28 +275,65 @@ void _registerStickerPlacementTests() {
           () => library.save(account, tinyPng),
         ))!;
         final reads = <http.Request>[], writes = <http.Request>[];
+        final layers = <String, Map<String, dynamic>>{};
+        var imageReads = 0;
         final room = harness.conversation.token;
         final api = HttpNextcloudApi(
           client: MockClient((request) async {
             final path = request.url.path;
             if (path.endsWith('/cloud/capabilities')) {
-              final capabilities = _attachmentCapabilities(false);
+              final capabilities = mode == 'no file sharing'
+                  ? capabilitiesJson(attachments: {'allowed': false})
+                  : _attachmentCapabilities(false);
               final ocs = capabilities['ocs']! as Map<String, Object?>;
               final data = ocs['data']! as Map<String, Object?>;
               (data['capabilities']!
                       as Map<String, Object?>)['owntalk_extensions'] =
-                  ownTalkCapabilityJson(features: ['chat.stickerPlacements']);
+                  ownTalkCapabilityJson(
+                    features: [
+                      mode == 'old server'
+                          ? 'chat.stickerPlacements'
+                          : 'chat.stickerLayers',
+                    ],
+                  );
               return http.Response(jsonEncode(capabilities), 200);
             }
             if (request.method == 'GET' &&
-                path.endsWith('/room/$room/stickers')) {
+                (path.endsWith('/room/$room/sticker-layers') ||
+                    path.endsWith('/room/$room/stickers'))) {
               reads.add(request);
-              return ocsResponse(200, {'items': <Object>[]});
+              return ocsResponse(200, {'items': layers.values.toList()});
             }
-            if (request.method == 'PUT' &&
-                path.contains('/owntalk_extensions/')) {
-              writes.add(request);
-              return ocsResponse(200, {});
+            if (path.contains('/room/$room/sticker-layers/109/')) {
+              final id = request.url.pathSegments.last;
+              if (request.method == 'PUT') {
+                writes.add(request);
+                if (mode == 'permission denied') return ocsResponse(403, {});
+                final body = jsonDecode(request.body) as Map<String, dynamic>;
+                final item = layers.putIfAbsent(
+                  id,
+                  () => {
+                    'id': id,
+                    'targetId': 109,
+                    'authorId': 'alice',
+                    'createdAt': 1600000000,
+                    'canEdit': true,
+                    for (final key in ['digest', 'x', 'y', 'scale', 'rotation'])
+                      key: body[key],
+                  },
+                );
+                if (mode == 'retry' && writes.length == 1) {
+                  throw http.ClientException('Response lost after the write');
+                }
+                return ocsResponse(200, item);
+              }
+              if (request.method == 'GET' && layers.containsKey(id)) {
+                imageReads++;
+                return ocsResponse(200, {
+                  'digest': layers[id]!['digest'],
+                  'png': base64Encode(tinyPng),
+                });
+              }
             }
             if (request.method == 'GET' && path.endsWith('/chat/$room')) {
               return http.Response('', 304);
@@ -290,18 +342,6 @@ void _registerStickerPlacementTests() {
           }),
         );
         addTearDown(api.close);
-        final jobs = harness.database.attachmentJobs;
-        String? referenceId;
-        final subscription = harness.database.select(jobs).watch().listen((
-          rows,
-        ) {
-          for (final row in rows) {
-            if (row.phase == AttachmentJobPhase.awaitingConfirmation.name) {
-              referenceId = row.referenceId;
-            }
-          }
-        });
-        addTearDown(subscription.cancel);
         await tester.pumpWidget(
           harness.app(
             wrapInScaffold: true,
@@ -316,6 +356,38 @@ void _registerStickerPlacementTests() {
           tester,
           () => reads.isNotEmpty && bubble.hitTestable().evaluate().isNotEmpty,
         );
+        if (mode == 'old server') {
+          await tester.longPress(bubble);
+          await _pumpTransition(tester);
+          expect(
+            find.byKey(const Key('place-sticker-on-message')),
+            findsNothing,
+          );
+          expect(find.byKey(const Key('sticker-drop-109')), findsNothing);
+          Navigator.of(tester.element(bubble)).pop();
+          await _pumpTransition(tester);
+          await _openStickerTestDrawer(tester);
+          final tile = find.byKey(ValueKey(entry.id));
+          await _pumpUntil(
+            tester,
+            () => tile.hitTestable().evaluate().isNotEmpty,
+          );
+          await tester.tap(tile);
+          await _pumpUntil(
+            tester,
+            () => find
+                .byKey(const Key('composer-sticker-preview'))
+                .evaluate()
+                .isNotEmpty,
+          );
+          expect(writes, isEmpty);
+          expect(harness.attachmentUploadStarted, isEmpty);
+          await _unmountComposer(tester);
+          return;
+        }
+        final composer = find.byKey(const Key('chat-composer'));
+        await tester.enterText(composer, 'My unfinished message');
+        await tester.pump();
         if (quickAttach) {
           await tester.longPress(bubble);
           final attach = find.byKey(const Key('place-sticker-on-message'));
@@ -325,7 +397,7 @@ void _registerStickerPlacementTests() {
           );
           await tester.tap(attach);
         } else {
-          await _selectCompactTestReply(tester);
+          if (mode == 'dragging') await _selectCompactTestReply(tester);
           await _openStickerTestDrawer(tester);
         }
         final tile = find.byKey(ValueKey(entry.id));
@@ -347,52 +419,111 @@ void _registerStickerPlacementTests() {
           expect(harness.attachmentUploadStarted, isEmpty);
           await drag.up();
         }
-        await _pumpUntil(tester, () => referenceId != null);
-        expect(harness.uploadedAttachments.single, orderedEquals(tinyPng));
-        expect(harness.finalizedMetadata.single, {'replyTo': 109});
+        if (mode == 'retry') {
+          final retry = find.widgetWithText(SnackBarAction, 'Try again');
+          await _pumpUntil(
+            tester,
+            () => retry.hitTestable().evaluate().isNotEmpty,
+          );
+          await tester.tap(retry);
+        }
+        if (mode == 'permission denied') {
+          await _pumpUntil(
+            tester,
+            () =>
+                find.text('Could not place the sticker.').evaluate().isNotEmpty,
+          );
+          expect(find.byType(SnackBarAction), findsNothing);
+          expect(layers, isEmpty);
+          expect(harness.attachmentUploadStarted, isEmpty);
+          expect(harness.sentMessages, isEmpty);
+          expect(writes, hasLength(1));
+          await _unmountComposer(tester);
+          return;
+        }
+        await _pumpUntil(
+          tester,
+          () => writes.length == (mode == 'retry' ? 2 : 1) && imageReads > 0,
+        );
+        final id = layers.keys.single;
+        expect(find.byKey(ValueKey('sticker-overlay-109-$id')), findsOneWidget);
         expect(
           find.byKey(const Key('chat-reply-banner')),
-          quickAttach ? findsNothing : findsOneWidget,
+          mode == 'dragging' ? findsOneWidget : findsNothing,
         );
-        expect(writes, isEmpty);
-
-        final token = ConversationToken.parse(room, path: r'$.room');
-        final confirmation = AttachmentMessageConfirmation(
-          accountId: account,
-          server: ServerBase.parse(harness.account.serverUrl),
-          messageId: 321,
-          roomToken: token,
-          referenceId: referenceId!,
-          systemMessage: '',
-          messageType: 'comment',
-          hasFileRichObject: true,
-          parentMessageId: 109,
-          parentRoomToken: token,
-          parentThreadId: 109,
-          threadId: 109,
-        );
-        var reconciled = false;
-        final reconciliation = harness.attachmentService.reconcileConfirmations(
-          accountId: account,
-          confirmations: [confirmation],
-        );
-        unawaited(
-          reconciliation.then((_) {
-            reconciled = true;
-          }),
-        );
-        await _pumpUntil(tester, () => reconciled && writes.isNotEmpty);
         expect(
-          writes.single.url.path,
-          '/ocs/v2.php/apps/owntalk_extensions/api/v1/room/$room/sticker/321',
+          writes.map((r) => r.url.path).toSet().single,
+          '/ocs/v2.php/apps/owntalk_extensions/api/v1/room/$room/sticker-layers/109/$id',
         );
-        final values = jsonDecode(writes.single.body) as Map<String, dynamic>;
-        expect(values['targetId'], 109);
+        expect(writes.map((r) => r.body).toSet(), hasLength(1));
+        final values = jsonDecode(writes.first.body) as Map<String, dynamic>;
+        expect(base64Decode(values['png'] as String), orderedEquals(tinyPng));
+        expect(
+          tester.widget<TextField>(composer).controller!.text,
+          'My unfinished message',
+        );
+        expect(harness.uploadedAttachments, isEmpty);
+        expect(harness.attachmentUploadStarted, isEmpty);
+        expect(harness.sentMessages, isEmpty);
+        expect(
+          (await tester.runAsync(
+            () =>
+                harness.database.select(harness.database.attachmentJobs).get(),
+          ))!,
+          isEmpty,
+        );
+        expect(
+          (await tester.runAsync(
+            () => harness.database
+                .select(harness.database.cachedChatMessages)
+                .get(),
+          ))!,
+          hasLength(1),
+        );
         expect(values['x'], closeTo(quickAttach ? .86 : .5, .001));
         expect(values['y'], closeTo(quickAttach ? .14 : .5, .001));
         expect(values['rotation'], 0);
         expect(tester.takeException(), isNull);
         await _unmountComposer(tester);
+        if (mode == 'dragging') {
+          await tester.runAsync(harness.close);
+          senderClosed = true;
+          final recipient = (await tester.runAsync(_ComposerHarness.create))!;
+          _addHarnessTearDown(tester, recipient);
+          await tester.runAsync(recipient.seedReplyMessage);
+          final previousReads = imageReads;
+          final previousLists = reads.length;
+          final transferred = layers.remove(id)!;
+          await tester.pumpWidget(
+            recipient.app(
+              wrapInScaffold: true,
+              overrides: [nextcloudApiProvider.overrideWithValue(api)],
+            ),
+          );
+          await _pumpUntil(tester, () => reads.length > previousLists);
+          expect(find.byKey(ValueKey('sticker-overlay-109-$id')), findsNothing);
+          layers[id] = transferred;
+          await tester.pump(const Duration(seconds: 4));
+          await _pumpUntil(
+            tester,
+            () =>
+                imageReads > previousReads &&
+                find
+                    .byKey(ValueKey('sticker-overlay-109-$id'))
+                    .evaluate()
+                    .isNotEmpty,
+          );
+          expect(writes, hasLength(1));
+          expect(
+            (await tester.runAsync(
+              () => recipient.database
+                  .select(recipient.database.cachedChatMessages)
+                  .get(),
+            ))!,
+            hasLength(1),
+          );
+          await _unmountComposer(tester);
+        }
       },
       variant: const TargetPlatformVariant({TargetPlatform.android}),
     );

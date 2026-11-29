@@ -6,9 +6,8 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
 
   Iterable<ChatContextMenuEntry> _stickerActions(
     CachedChatMessage message,
-    ChatMessage? parsed, {
-    required bool canReply,
-  }) sync* {
+    ChatMessage? parsed,
+  ) sync* {
     if (message.deleted ||
         message.messageId <= 0 ||
         message.systemMessage.isNotEmpty) {
@@ -46,29 +45,33 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
         );
       }
     }
-    final canAttachInThread =
-        _currentThreadContext != null &&
-        !_isReadOnlyNow() &&
-        ref.read(chatMessageActionsProfileProvider(_key)).valueOrNull?.reply ==
-            true;
-    if ((!canReply && !canAttachInThread) ||
-        ref
-                .read(stickerPlacementSupportProvider(widget.account.id))
-                .valueOrNull !=
-            true) {
-      return;
+    if (_isReadOnlyNow()) return;
+    if (_canAttachSticker(_key)) {
+      yield ChatContextMenuEntry(
+        key: const Key('place-sticker-on-message'),
+        icon: Icons.add_reaction_outlined,
+        label: strings.stickerPlace,
+        onSelected: () => unawaited(_placeSticker(message)),
+      );
     }
-    yield ChatContextMenuEntry(
-      key: const Key('place-sticker-on-message'),
-      icon: Icons.add_reaction_outlined,
-      label: strings.stickerPlace,
-      onSelected: () => unawaited(_placeSticker(message)),
-    );
     final parent = parsed?.parent;
     if (sticker &&
         parent is ChatFullParent &&
-        message.actorType == 'users' &&
-        message.actorId == widget.account.loginName) {
+        ref
+                .read(stickerPlacementSupportProvider(widget.account.id))
+                .valueOrNull ==
+            true &&
+        ref
+            .read(
+              stickerPlacementsProvider((
+                accountId: _key.accountId,
+                roomToken: _key.roomToken,
+              )),
+            )
+            .forTarget(parent.messageId)
+            .any(
+              (item) => item.messageId == message.messageId && item.canEdit,
+            )) {
       yield ChatContextMenuEntry(
         key: const Key('change-sticker-placement'),
         icon: Icons.open_with,
@@ -87,40 +90,49 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
     }
   }
 
-  Future<void> _createStickerFromGallery() async {
+  Future<void> _createSticker() async {
     final room = _key, generation = _textSendGeneration;
+    final strings = AppLocalizations.of(context);
+    final source = await chooseStickerSource(context);
+    if (source == null || !_sameStickerRoom(room, generation)) return;
     try {
-      if (defaultTargetPlatform == TargetPlatform.iOS) {
-        final picked = await pickStickerPhotoOnIos();
-        if (picked != null && _sameStickerRoom(room, generation)) {
-          await _editAndSaveSticker(
-            picked.photo,
-            isSticker: false,
-            motion: picked.motion,
-          );
-        }
-        return;
+      final picked = await ref.read(stickerInputPickerProvider)(source);
+      if (picked == null || !_sameStickerRoom(room, generation)) return;
+      if (source == StickerInputSource.file) {
+        final png = await importSticker(picked.photo);
+        if (_sameStickerRoom(room, generation)) await _storeSticker(png);
+      } else {
+        await _editAndSaveSticker(
+          picked.photo,
+          isSticker: false,
+          motion: picked.motion,
+        );
       }
-      final selection = await const PlatformAttachmentSelectionBackend()
-          .selectImage(AttachmentPickerSource.gallery);
-      if (selection == null || !_sameStickerRoom(room, generation)) return;
-      const limit = 24 * 1024 * 1024;
-      if (selection.byteLength < 1 || selection.byteLength > limit) {
-        throw const FormatException();
-      }
-      final bytes = BytesBuilder(copy: false);
-      await for (final chunk in selection.openRead()) {
-        if (!mounted || !_sameStickerRoom(room, generation)) return;
-        if (bytes.length + chunk.length > limit) throw const FormatException();
-        bytes.add(chunk);
-      }
-      if (mounted && _sameStickerRoom(room, generation)) {
-        await _editAndSaveSticker(bytes.takeBytes(), isSticker: false);
-      }
-    } catch (_) {
-      if (mounted && _sameStickerRoom(room, generation)) {
-        _showLocationSnackBar(AppLocalizations.of(context).stickerImageError);
-      }
+    } catch (error) {
+      if (!_sameStickerRoom(room, generation)) return;
+      final message = switch (error) {
+        ImageAttachmentPickerException(
+          code: ImageAttachmentPickerError.cameraPermissionDenied,
+        ) =>
+          strings.attachmentCameraDenied,
+        ImageAttachmentPickerException(
+          code: ImageAttachmentPickerError.cameraUnavailable,
+        ) =>
+          strings.attachmentCameraUnavailable,
+        ImageAttachmentPickerException(
+          code: ImageAttachmentPickerError.galleryPermissionDenied,
+        ) =>
+          strings.attachmentGalleryDenied,
+        ImageAttachmentPickerException(
+          code: ImageAttachmentPickerError.galleryUnavailable,
+        ) =>
+          strings.attachmentGalleryUnavailable,
+        _ =>
+          source == StickerInputSource.file
+              ? strings.stickerImportError
+              : strings.stickerImageError,
+      };
+      _showLocationSnackBar(message);
     }
   }
 
@@ -130,6 +142,14 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
   }) async {
     final image = sharedPhotosInMessage(widget.account, msg).singleOrNull;
     if (image == null) return null;
+    if (isStickerFile(image.name, image.contentType)) {
+      return ref.read(
+        stickerFileProvider((
+          account: widget.account,
+          uri: image.originalUri,
+        )).future,
+      );
+    }
     final file = await ref
         .read(chatMediaRepositoryProvider)
         .loadOriginalFile(
@@ -230,7 +250,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
             library: library,
             sync: ref.read(stickerLibrarySyncProvider),
             onSelected: (bytes) => Navigator.of(ctx).pop(bytes),
-            onCreate: _createStickerFromGallery,
+            onCreate: _createSticker,
           ),
         ),
         actions: [
@@ -244,16 +264,78 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
     if (!mounted || sticker == null || !_sameStickerRoom(room, generation)) {
       return;
     }
-    if (ref.read(stickerPlacementSupportProvider(room.accountId)).valueOrNull !=
-        true) {
-      _showLocationSnackBar(strings.stickerPlacementFailed);
-      return;
-    }
-    await _uploadSticker(
+    await _attachStickerLayer(
       sticker,
+      room: room,
+      generation: generation,
+      id: const Uuid().v4(),
       target: target.messageId,
       position: StickerPosition.forTarget(targetSize).change(x: .86, y: .14),
     );
+  }
+
+  bool _canAttachSticker(ChatRoomProviderKey room) =>
+      !_isReadOnlyNow() &&
+      (room.threadId == null || _currentThreadContext != null) &&
+      ref.read(stickerLayerSupportProvider(room.accountId)).valueOrNull == true;
+
+  Future<void> _attachStickerLayer(
+    Uint8List bytes, {
+    required ChatRoomProviderKey room,
+    required int generation,
+    required String id,
+    required int target,
+    required StickerPosition position,
+  }) async {
+    if (!_sameStickerRoom(room, generation) ||
+        _stickerSubmitting ||
+        _sending ||
+        target <= 0 ||
+        !_canAttachSticker(room)) {
+      return;
+    }
+    final strings = AppLocalizations.of(context);
+    final key = (accountId: room.accountId, roomToken: room.roomToken);
+    _update(() => _stickerSubmitting = true);
+    if (_emojiPickerOpen) _closeEmojiPicker();
+    try {
+      final item = await createStickerLayer(
+        ref.read(ownTalkExtensionsServiceProvider),
+        room: key,
+        target: target,
+        id: id,
+        bytes: bytes,
+        position: position,
+      );
+      if (_sameStickerRoom(room, generation)) {
+        ref.read(stickerPlacementsProvider(key)).confirmed(item);
+      }
+    } catch (error) {
+      if (_sameStickerRoom(room, generation)) {
+        _showLocationSnackBar(
+          strings.stickerPlacementFailed,
+          action: canRetryStickerLayer(error)
+              ? SnackBarAction(
+                  label: strings.retry,
+                  onPressed: () => unawaited(
+                    _attachStickerLayer(
+                      bytes,
+                      room: room,
+                      generation: generation,
+                      id: id,
+                      target: target,
+                      position: position,
+                    ),
+                  ),
+                )
+              : null,
+        );
+      }
+    } finally {
+      if (_sameStickerRoom(room, generation)) {
+        _update(() => _stickerSubmitting = false);
+      }
+    }
   }
 
   StickerDropHandler _stickerDropHandler(
@@ -266,12 +348,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
         _emojiPickerOpen &&
         !_stickerSubmitting &&
         !_sending &&
-        !_isReadOnlyNow() &&
-        (room.threadId == null || _currentThreadContext != null) &&
-        ref.read(chatMessageActionsProfileProvider(room)).valueOrNull?.reply ==
-            true &&
-        ref.read(stickerPlacementSupportProvider(room.accountId)).valueOrNull ==
-            true;
+        _canAttachSticker(room);
     return (
       accepts: (target) =>
           enabled() &&
@@ -281,12 +358,19 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
         try {
           final bytes = await read();
           if (enabled()) {
-            await _uploadSticker(bytes, target: target, position: position);
+            await _attachStickerLayer(
+              bytes,
+              room: room,
+              generation: generation,
+              id: const Uuid().v4(),
+              target: target,
+              position: position,
+            );
           }
         } catch (_) {
           if (mounted && _sameStickerRoom(room, generation)) {
             _showLocationSnackBar(
-              AppLocalizations.of(context).stickerSendFailed,
+              AppLocalizations.of(context).stickerPlacementFailed,
             );
           }
         }
@@ -331,6 +415,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
           .whereType<Map<String, dynamic>>()
           .where((row) => row['messageId'] == source.messageId)
           .firstOrNull;
+      if (own == null || own['canEdit'] != true) return;
       final snapshot = await ref
           .read(
             stickerPlacementsProvider((
@@ -348,7 +433,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
           parent.messageParameters,
         ),
         bytes: bytes,
-        initial: own == null ? null : StickerPosition.fromMap(own),
+        initial: StickerPosition.fromMap(own),
       );
       if (pos == null ||
           !_sameStickerRoom(room, generation) ||

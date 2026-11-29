@@ -129,10 +129,14 @@ final class ChatPhotoAlbumContent extends ConsumerWidget {
               return;
             }
             if (index >= visibleCount &&
-                ref
-                        .read(stickerPlacementSupportProvider(account.id))
-                        .valueOrNull ==
-                    true) {
+                (ref
+                            .read(stickerPlacementSupportProvider(account.id))
+                            .valueOrNull ==
+                        true ||
+                    ref
+                            .read(stickerLayerSupportProvider(account.id))
+                            .valueOrNull ==
+                        true)) {
               final photo = messages[index];
               ref
                   .read(

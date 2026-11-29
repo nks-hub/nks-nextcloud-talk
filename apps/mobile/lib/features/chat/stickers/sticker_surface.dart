@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -14,6 +16,8 @@ import '../../../app_providers.dart';
 import '../../../data/app_database.dart';
 import '../../../data/chat_media_repository.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../calls/call_participants_sheet.dart'
+    show callParticipantNamesProvider;
 import '../../owntalk_extensions/owntalk_extensions_service.dart';
 import '../chat_context_menu.dart';
 import 'sticker_attachment.dart';
@@ -28,17 +32,10 @@ export 'sticker_placement.dart';
 
 part 'sticker_details.dart';
 part 'placed_sticker_handle.dart';
+part 'sticker_room_layer.dart';
+part 'sticker_legacy_copy.dart';
 
 typedef StickerRoom = ({String accountId, String roomToken});
-typedef PlacedSticker = ({
-  int messageId,
-  int fileId,
-  String filePath,
-  int targetId,
-  bool canEdit,
-  StickerPosition position,
-});
-
 final stickerPlacementSupportProvider = FutureProvider.autoDispose
     .family<bool, String>((ref, account) async {
       final delivery = ref.watch(stickerPlacementDeliveryProvider);
@@ -52,13 +49,41 @@ final stickerPlacementSupportProvider = FutureProvider.autoDispose
 final stickerPlacementsProvider = Provider.autoDispose
     .family<RoomStickerPlacements, StickerRoom>((ref, room) {
       final service = ref.watch(ownTalkExtensionsServiceProvider);
+      final legacy =
+          ref
+              .watch(stickerPlacementSupportProvider(room.accountId))
+              .valueOrNull ==
+          true;
+      final layers =
+          ref.watch(stickerLayerSupportProvider(room.accountId)).valueOrNull ==
+          true;
       final placements = RoomStickerPlacements(
-        (ids) => service.featureRequest(
-          accountId: room.accountId,
-          feature: stickerPlacementFeature,
-          path: ['room', room.roomToken, 'stickers'],
-          query: {'targetIds': ids.join(',')},
-        ),
+        (ids) async {
+          final response = await Future.wait([
+            if (legacy)
+              service.featureRequest(
+                accountId: room.accountId,
+                feature: stickerPlacementFeature,
+                path: ['room', room.roomToken, 'stickers'],
+                query: {'targetIds': ids.join(',')},
+              ),
+            if (layers)
+              service.featureRequest(
+                accountId: room.accountId,
+                feature: stickerLayerFeature,
+                path: ['room', room.roomToken, 'sticker-layers'],
+                query: {'targetIds': ids.join(',')},
+              ),
+          ]);
+          return {
+            'items': [
+              for (final group in response) ...(group['items'] as List),
+            ],
+          };
+        },
+        interval: layers
+            ? const Duration(seconds: 4)
+            : const Duration(seconds: 20),
       );
       ref.onDispose(placements.dispose);
       return placements;
@@ -66,11 +91,16 @@ final stickerPlacementsProvider = Provider.autoDispose
 
 /// Batches mounted bubbles so a screen of messages uses one bounded request.
 class RoomStickerPlacements extends ChangeNotifier {
-  RoomStickerPlacements(this.load);
+  RoomStickerPlacements(
+    this.load, {
+    this.interval = const Duration(seconds: 20),
+  });
+  final Duration interval;
   final Future<Map<String, dynamic>> Function(List<int> ids) load;
   final _targets = <int, int>{};
   final _previews = <int, Set<GlobalKey>>{};
-  ({int target, Future<StickerTargetPreview?> preview})? _galleryPreview;
+  ({int target, Size? size, Future<StickerTargetPreview?> preview})?
+  _galleryPreview;
 
   void _attachPreview(int id, GlobalKey key) {
     (_previews[id] ??= {}).add(key);
@@ -85,7 +115,11 @@ class RoomStickerPlacements extends ChangeNotifier {
   // The menu closes the gallery before its action runs. A photo behind +N
   // has no remaining tile in the timeline to capture at that point.
   void retainGalleryPreview(int target) {
-    _galleryPreview = (target: target, preview: _capturePreview(target));
+    _galleryPreview = (
+      target: target,
+      size: targetSize(target),
+      preview: _capturePreview(target),
+    );
   }
 
   Future<StickerTargetPreview?> preview(int target) {
@@ -97,7 +131,11 @@ class RoomStickerPlacements extends ChangeNotifier {
 
   Size? targetSize(int id) {
     final box = _previews[id]?.lastOrNull?.currentContext?.findRenderObject();
-    return box is RenderBox && box.hasSize ? box.size : null;
+    return box is RenderBox && box.hasSize
+        ? box.size
+        : _galleryPreview?.target == id
+        ? _galleryPreview?.size
+        : null;
   }
 
   Future<StickerTargetPreview?> _capturePreview(int target) async {
@@ -136,21 +174,31 @@ class RoomStickerPlacements extends ChangeNotifier {
 
   List<PlacedSticker> forTarget(int id) => _items[id] ?? const [];
 
-  void moved(PlacedSticker item, StickerPosition position) {
-    if (_disposed) return;
-    final items = _items[item.targetId];
-    final index = items?.indexOf(item) ?? -1;
-    if (index >= 0) {
-      items![index] = (
-        messageId: item.messageId,
-        fileId: item.fileId,
-        filePath: item.filePath,
-        targetId: item.targetId,
-        canEdit: item.canEdit,
-        position: position,
-      );
-      notifyListeners();
+  // An older in-flight read must not undo a write that the server just confirmed.
+  int _revision = 0;
+
+  void confirmed(PlacedSticker item) {
+    if (_disposed || !_targets.containsKey(item.targetId)) return;
+    _revision++;
+    final items = _items.putIfAbsent(item.targetId, () => []);
+    final index = items.indexWhere((other) => other.id == item.id);
+    if (index < 0) {
+      items.add(item);
+    } else {
+      items[index] = item;
     }
+    notifyListeners();
+    refresh();
+  }
+
+  void moved(PlacedSticker item, StickerPosition position) =>
+      confirmed(item.withPosition(position));
+
+  void removed(PlacedSticker item) {
+    if (_disposed) return;
+    _revision++;
+    _items[item.targetId]?.removeWhere((other) => other.id == item.id);
+    notifyListeners();
     refresh();
   }
 
@@ -188,43 +236,24 @@ class RoomStickerPlacements extends ChangeNotifier {
     if (_disposed || _running || _targets.isEmpty) return;
     _running = true;
     final ids = _targets.keys.toList();
+    final revision = _revision;
     var updated = false;
     try {
       for (var i = 0; i < ids.length && !_disposed; i += 25) {
         final batch = ids.skip(i).take(25).where(_targets.containsKey).toList();
         if (batch.isEmpty) continue;
         final result = await load(batch);
-        if (_disposed) return;
+        if (_disposed || revision != _revision) return;
         final rows = result['items'];
         if (rows is! List) {
           throw const FormatException('Invalid sticker placements');
         }
         final next = <int, List<PlacedSticker>>{};
         for (final row in rows.whereType<Map<String, dynamic>>()) {
-          final target = row['targetId'],
-              source = row['messageId'],
-              file = row['fileId'];
-          final pos = StickerPosition.fromMap(row);
-          final path = row['filePath'];
-          if (target is! int ||
-              !batch.contains(target) ||
-              source is! int ||
-              source <= 0 ||
-              file is! int ||
-              file <= 0 ||
-              path is! String ||
-              path.isEmpty ||
-              pos == null) {
-            continue;
+          final item = _readPlacement(row);
+          if (item != null && batch.contains(item.targetId)) {
+            (next[item.targetId] ??= []).add(item);
           }
-          (next[target] ??= []).add((
-            messageId: source,
-            fileId: file,
-            filePath: path,
-            targetId: target,
-            canEdit: row['canEdit'] == true,
-            position: pos,
-          ));
         }
         for (final id in batch.where(_targets.containsKey)) {
           final old = _items.remove(id);
@@ -233,10 +262,11 @@ class RoomStickerPlacements extends ChangeNotifier {
           if (!listEquals(old, fresh)) updated = true;
         }
       }
-    } catch (_) {
-      // Drop stale overlays if the room or its underlying files are no longer accessible.
-      updated = updated || _items.isNotEmpty;
-      _items.clear();
+    } catch (error) {
+      if (!canRetryStickerLayer(error) && revision == _revision) {
+        updated = updated || _items.isNotEmpty;
+        _items.clear();
+      }
     } finally {
       _running = false;
       if (!_disposed) {
@@ -245,7 +275,7 @@ class RoomStickerPlacements extends ChangeNotifier {
           _changed = false;
           refresh();
         } else if (_targets.isNotEmpty) {
-          _timer = Timer(const Duration(seconds: 20), _read);
+          _timer = Timer(interval, _read);
         }
       }
     }
@@ -275,29 +305,31 @@ class StickerBubbleSurface extends ConsumerWidget {
   final bool overlayRestoreButton;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(stickerPlacementSupportProvider(account.id)).valueOrNull !=
-        true) {
+    final layers =
+        ref.watch(stickerLayerSupportProvider(account.id)).valueOrNull == true;
+    final legacy =
+        ref.watch(stickerPlacementSupportProvider(account.id)).valueOrNull ==
+        true;
+    if (!layers && !legacy) {
       return child;
     }
     final data = ref.watch(
       stickerPlacementsProvider((accountId: account.id, roomToken: room)),
     );
-    return StickerDropTarget(
-      target: target,
-      child: _TargetView(
-        key: ObjectKey(data),
-        data: data,
-        active:
-            TickerMode.valuesOf(context).enabled &&
-            ModalRoute.isCurrentOf(context) != false &&
-            ref.watch(windowActiveProvider),
-        account: account,
-        id: target,
-        room: room,
-        overlayRestoreButton: overlayRestoreButton,
-        child: child,
-      ),
+    final view = _TargetView(
+      key: ObjectKey(data),
+      data: data,
+      active:
+          TickerMode.valuesOf(context).enabled &&
+          ModalRoute.isCurrentOf(context) != false &&
+          ref.watch(windowActiveProvider),
+      account: account,
+      id: target,
+      room: room,
+      overlayRestoreButton: overlayRestoreButton,
+      child: child,
     );
+    return layers ? StickerDropTarget(target: target, child: view) : view;
   }
 }
 
@@ -371,9 +403,10 @@ class _TargetState extends State<_TargetView> {
       return Consumer(
         builder: (context, ref, _) {
           final muted =
-              ref.watch(_hiddenStickerIds(room)).valueOrNull ?? const <int>{};
+              ref.watch(_hiddenStickerIds(room)).valueOrNull ??
+              const <Object>{};
           final visible = items
-              .where((item) => !muted.contains(item.messageId))
+              .where((item) => !muted.contains(item.id))
               .toList();
           if (visible.isEmpty) return child!;
           if (hidden) {
@@ -424,7 +457,7 @@ class _TargetState extends State<_TargetView> {
                       for (final item in visible)
                         _PlacedStickerHandle(
                           key: ValueKey(
-                            'sticker-overlay-${widget.id}-${item.messageId}',
+                            'sticker-overlay-${widget.id}-${item.id}',
                           ),
                           item: item,
                           size: box.biggest,
@@ -435,21 +468,22 @@ class _TargetState extends State<_TargetView> {
                             room,
                             widget.id,
                             widget.data,
-                            selected: item.messageId,
+                            selected: item.id,
                           ),
                           onMove: (position) async {
-                            await writeStickerPlacement(
+                            await writeStickerLayerOrPlacement(
                               ref.read(ownTalkExtensionsServiceProvider),
                               room: room,
-                              messageId: item.messageId,
-                              targetId: item.targetId,
+                              item: item,
                               position: position,
                             );
                             placements.moved(item, position);
                           },
                           child: _StickerImage(
                             account: widget.account,
-                            path: item.filePath,
+                            room: room,
+                            item: item,
+                            onTarget: true,
                           ),
                         ),
                     ],
@@ -465,27 +499,41 @@ class _TargetState extends State<_TargetView> {
 }
 
 class _StickerImage extends ConsumerWidget {
-  const _StickerImage({required this.account, required this.path});
+  const _StickerImage({
+    required this.account,
+    required this.room,
+    required this.item,
+    this.onTarget = false,
+  });
   final StoredAccount account;
-  final String path;
-
+  final StickerRoom room;
+  final PlacedSticker item;
+  final bool onTarget;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final Uri uri;
-    try {
-      uri = chatDavFileUri(account, DavRelativePath.parse(path));
-    } on TalkProtocolException {
-      return const SizedBox.shrink();
-    }
-    final provider = stickerFileProvider((account: account, uri: uri));
+    final provider = placedStickerBytesProvider((
+      account: account,
+      room: room,
+      item: item,
+    ));
     return ref
         .watch(provider)
         .when(
-          data: (bytes) => StickerImage.memory(
-            bytes,
-            fit: BoxFit.contain,
-            excludeFromSemantics: true,
-          ),
+          data: (bytes) {
+            final image = StickerImage.memory(
+              bytes,
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
+            );
+            final source = item.messageId;
+            if (!onTarget || source == null) return image;
+            return _VisibleLegacyLayer(
+              tracker: ref.watch(_legacyCopies(room).notifier),
+              message: source,
+              target: item.targetId,
+              child: image,
+            );
+          },
           loading: () => const SizedBox.shrink(),
           error: (_, _) => IconButton(
             icon: const Icon(Icons.refresh, size: 16),

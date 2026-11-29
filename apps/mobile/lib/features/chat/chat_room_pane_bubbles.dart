@@ -418,7 +418,21 @@ final class _MessageBubble extends StatelessWidget {
         ),
       ),
     );
-    if (desktopThread == null) return bubble;
+    if (desktopThread == null) {
+      if (standaloneSticker &&
+          !highlighted &&
+          !message.deleted &&
+          !isThreadRoot &&
+          content == null &&
+          parsed?.parent != null) {
+        return LegacyStickerReply(
+          room: (accountId: account.id, roomToken: conversation.token),
+          message: parsed!,
+          child: bubble,
+        );
+      }
+      return bubble;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

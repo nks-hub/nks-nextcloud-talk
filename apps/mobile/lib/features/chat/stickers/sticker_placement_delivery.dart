@@ -12,29 +12,28 @@ import '../attachment_service.dart';
 import 'sticker_placement.dart';
 import 'sticker_surface.dart' show stickerPlacementsProvider;
 
-final stickerPlacementDeliveryProvider = Provider<StickerPlacementDelivery>((
-  ref,
-) {
-  final delivery = StickerPlacementDelivery(
-    ref.watch(appDatabaseProvider),
-    put: (account, room, message, target, position) async {
-      await ref
-          .read(ownTalkExtensionsServiceProvider)
-          .featureRequest(
-            accountId: account,
-            feature: stickerPlacementFeature,
-            path: ['room', room, 'sticker', '$message'],
-            method: 'PUT',
-            values: {'targetId': target, ...position.toJson()},
-          );
-    },
-    delivered: (account, room) => ref.invalidate(
-      stickerPlacementsProvider((accountId: account, roomToken: room)),
-    ),
-  );
-  ref.onDispose(delivery.dispose);
-  return delivery;
-});
+final Provider<StickerPlacementDelivery> stickerPlacementDeliveryProvider =
+    Provider<StickerPlacementDelivery>((ref) {
+      final delivery = StickerPlacementDelivery(
+        ref.watch(appDatabaseProvider),
+        put: (account, room, message, target, position) async {
+          await ref
+              .read(ownTalkExtensionsServiceProvider)
+              .featureRequest(
+                accountId: account,
+                feature: stickerPlacementFeature,
+                path: ['room', room, 'sticker', '$message'],
+                method: 'PUT',
+                values: {'targetId': target, ...position.toJson()},
+              );
+        },
+        delivered: (account, room) => ref.invalidate(
+          stickerPlacementsProvider((accountId: account, roomToken: room)),
+        ),
+      );
+      ref.onDispose(delivery.dispose);
+      return delivery;
+    });
 
 typedef StickerPlacementWriter =
     Future<void> Function(

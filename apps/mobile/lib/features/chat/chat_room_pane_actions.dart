@@ -33,7 +33,7 @@ extension _ChatRoomPaneActions on _ChatRoomPaneState {
         forwardFilePath != null ||
         (copyText.isNotEmpty && _forwardableAsText(parsed));
     final entries = <ChatContextMenuEntry>[
-      ..._stickerActions(message, parsed, canReply: canReply),
+      ..._stickerActions(message, parsed),
       if (image != null && imageClipboardSupported)
         ChatContextMenuEntry(
           key: const Key('message-action-copy-image'),

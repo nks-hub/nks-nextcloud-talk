@@ -1,8 +1,48 @@
 part of 'chat_room_pane.dart';
 
 extension _ChatRoomStickerComposer on _ChatRoomPaneState {
+  /// Dragging a selection out of a message is what every other desktop chat
+  /// client does; on touch the same gesture opens the message actions, so it
+  /// stays off there. One region above the whole timeline, not one inside
+  /// each bubble: a region nested under the bubble sits deeper in the gesture
+  /// arena and beats the bubble's long press, which kills the actions sheet.
+  Widget _pointerSelectable(Widget timeline) {
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.macOS ||
+      TargetPlatform.windows ||
+      TargetPlatform.linux => ChatContextMenuArea(
+        collector: _contextMenu,
+        forwardFile: (path) => unawaited(_forwardMessage('', filePath: path)),
+        child: SelectionArea(
+          // The message's own right-click menu offers the selection; the
+          // region's toolbar would open a second menu on top of it.
+          contextMenuBuilder: (_, _) => const SizedBox.shrink(),
+          onSelectionChanged: (content) => _selectedText = content?.plainText,
+          child: timeline,
+        ),
+      ),
+      TargetPlatform.android ||
+      TargetPlatform.iOS ||
+      TargetPlatform.fuchsia => timeline,
+    };
+  }
+
+  Widget _stickerTimeline(bool canUse, Widget timeline) {
+    final room = _key, generation = _textSendGeneration;
+    return StickerConversationActions(
+      onUse: canUse
+          ? (bytes) {
+              if (_sameStickerRoom(room, generation)) {
+                _selectComposerSticker(bytes);
+              }
+            }
+          : null,
+      child: _pointerSelectable(timeline),
+    );
+  }
+
   void _selectComposerSticker(Uint8List bytes) {
-    if (_stickerSubmitting || _isReadOnlyNow()) return;
+    if (_sending || _stickerSubmitting || _isReadOnlyNow()) return;
     _update(() => _pendingSticker = bytes);
     _closeEmojiPicker();
   }
@@ -104,19 +144,15 @@ extension _ChatRoomStickerComposer on _ChatRoomPaneState {
     );
   }
 
-  Future<void> _uploadSticker(
-    Uint8List bytes, {
-    int? target,
-    StickerPosition? position,
-  }) async {
+  Future<void> _uploadSticker(Uint8List bytes) async {
     if (_stickerSubmitting || _isReadOnlyNow()) return;
     final room = _key,
         generation = _textSendGeneration,
         thread = _currentThreadContext;
     if (room.threadId != null && thread == null) return;
-    final composerReply = target == null ? _replyTo : null;
-    final reply = target ?? composerReply?.messageId ?? thread?.replyTo;
-    final text = target == null ? _composer.text.trim() : '';
+    final composerReply = _replyTo;
+    final reply = composerReply?.messageId ?? thread?.replyTo;
+    final text = _composer.text.trim();
     final strings = AppLocalizations.of(context);
     _update(() => _stickerSubmitting = true);
     if (_emojiPickerOpen) _closeEmojiPicker();
@@ -157,19 +193,13 @@ extension _ChatRoomStickerComposer on _ChatRoomPaneState {
           await deps.source.discard(source.handle);
           return;
         }
-        if (position != null && target != null) {
-          await ref
-              .read(stickerPlacementDeliveryProvider)
-              .enqueue(deps.service, request, position);
-        } else {
-          await deps.service.enqueue(request);
-        }
+        await deps.service.enqueue(request);
       } catch (_) {
         await deps.source.discard(source.handle);
         rethrow;
       }
       if (mounted && _sameStickerRoom(room, generation)) {
-        if (target == null && identical(_pendingSticker, bytes)) {
+        if (identical(_pendingSticker, bytes)) {
           _update(() => _pendingSticker = null);
           if (caption != null) _clearConsumedCaption(room, caption);
         }

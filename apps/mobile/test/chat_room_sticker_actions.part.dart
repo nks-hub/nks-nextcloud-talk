@@ -1,6 +1,99 @@
 part of 'chat_room_pane_test.dart';
 
 void _registerStickerActionTests() {
+  testWidgets('only a visible legacy layer replaces its own empty reply', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final parent = _layoutImageWire(300);
+    final key = (accountId: account.id, roomToken: conversation.token);
+    Widget reply(int id, String body) {
+      final wire = _layoutImageWire(id)
+        ..['parent'] = parent
+        ..['message'] = body;
+      (wire['messageParameters'] as Map)['file'] = {
+        'type': 'file',
+        'id': '$id',
+        'name': 'owntalk-sticker-test.png',
+        'path': 'Talk/owntalk-sticker-test.png',
+      };
+      return LegacyStickerReply(
+        room: key,
+        message: ChatMessage.fromJson(wire),
+        child: Text('Standalone $id'),
+      );
+    }
+
+    final room = RoomStickerPlacements(
+      (_) async => {
+        'items': [
+          for (final id in [301, 302])
+            {
+              'messageId': id,
+              'targetId': 300,
+              'fileId': id,
+              'filePath': 'Talk/$id.png',
+              'x': .5,
+              'y': .5,
+              'scale': .24,
+              'rotation': 0,
+            },
+        ],
+      },
+    );
+    addTearDown(room.dispose);
+    await tester.pumpWidget(
+      app(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            controller: scroll,
+            child: Flex(
+              direction: Axis.vertical,
+              children: [
+                StickerBubbleSurface(
+                  account: account,
+                  room: conversation.token,
+                  target: 300,
+                  child: const SizedBox(width: 240, height: 90),
+                ),
+                const SizedBox(height: 600),
+                reply(301, '{file}'),
+                reply(302, 'Keep my words {file}'),
+                reply(303, '{file}'),
+                const SizedBox(height: 600),
+              ],
+            ),
+          ),
+        ),
+        overrides: [
+          stickerPlacementSupportProvider.overrideWith((_, _) async => true),
+          stickerLayerSupportProvider.overrideWith((_, _) async => false),
+          stickerPlacementsProvider.overrideWith((_, _) => room),
+          stickerFileProvider.overrideWith((_, _) async => tinyPng),
+        ],
+      ),
+    );
+    await _pumpUntil(
+      tester,
+      () => find.text('Standalone 301').evaluate().isEmpty,
+    );
+    expect(find.text('Standalone 302'), findsOneWidget);
+    expect(find.text('Standalone 303'), findsOneWidget);
+    scroll.jumpTo(550);
+    await _pumpUntil(
+      tester,
+      () => find.text('Standalone 301').hitTestable().evaluate().isNotEmpty,
+    );
+    expect(find.text('Standalone 302'), findsOneWidget);
+    scroll.jumpTo(0);
+    await _pumpUntil(
+      tester,
+      () => find.text('Standalone 301').evaluate().isEmpty,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
   testWidgets(
     'mixed attachments open the tapped sticker and keep ordinary photos in the viewer',
     (tester) async {
@@ -130,7 +223,7 @@ void _registerStickerActionTests() {
         tester,
         () => overlay.hitTestable().evaluate().isNotEmpty,
       );
-      await tester.longPress(overlay);
+      await tester.tap(overlay);
       await _pumpUntil(
         tester,
         () => find
@@ -470,6 +563,8 @@ void _registerStickerActionTests() {
         urls.single.pathSegments,
         containsAllInOrder(['dav', 'files', account.loginName, 'Shared']),
       );
+      await tester.tap(overlay);
+      await tester.pump(const Duration(milliseconds: 70));
       await tester.tap(overlay);
       await tester.pump();
       expect(overlay, findsNothing);

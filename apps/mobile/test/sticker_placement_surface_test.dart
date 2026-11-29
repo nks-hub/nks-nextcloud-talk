@@ -1,8 +1,72 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_surface.dart';
+import 'package:nextcloudtalk/features/owntalk_extensions/owntalk_extensions_service.dart';
 
 void main() {
+  testWidgets(
+    'confirmed layers survive a stale read and an outage, and clear on revoked access',
+    (tester) async {
+      const uuid = 'edd9260d-0ed5-41d0-8a57-872fcaba5d5c';
+      final rows = [
+        {
+          'messageId': 21,
+          'targetId': 1,
+          'fileId': 42,
+          'filePath': 'Talk/sticker.png',
+          'x': .3,
+          'y': .3,
+          'scale': .2,
+          'rotation': 0,
+        },
+        {
+          'id': uuid,
+          'targetId': 1,
+          'digest': 'a' * 64,
+          'authorId': 'one',
+          'createdAt': 10,
+          'x': .4,
+          'y': .5,
+          'scale': .25,
+          'rotation': 12,
+          'canEdit': true,
+        },
+      ];
+      final stale = Completer<Map<String, dynamic>>();
+      var attempt = 0;
+      final room = RoomStickerPlacements(
+        (ids) async => switch (++attempt) {
+          1 => {'items': rows},
+          2 => await stale.future,
+          3 => throw const OwnTalkExtensionsException(
+            OwnTalkExtensionsError.network,
+          ),
+          _ => throw const OwnTalkExtensionsException(
+            OwnTalkExtensionsError.invalidResponse,
+            statusCode: 403,
+          ),
+        },
+        interval: const Duration(seconds: 4),
+      );
+      addTearDown(room.dispose);
+      room.add(1);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(room.forTarget(1).map((s) => s.id), [21, uuid]);
+      final item = room.forTarget(1).last;
+      await tester.pump(const Duration(seconds: 4));
+      room.moved(item, item.position.change(x: .6));
+      stale.complete({'items': []});
+      await tester.pump();
+      expect(room.forTarget(1).last.position.x, .6);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(room.forTarget(1).last.position.x, .6);
+      await tester.pump(const Duration(seconds: 4));
+      expect(room.forTarget(1), isEmpty);
+      room.remove(1);
+    },
+  );
   testWidgets(
     'room batches targets, drops unrelated placements and stops polling when hidden',
     (tester) async {
