@@ -8,6 +8,12 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## 1.3.1 (132) — 29 November 2026
+
+- Drag a sticker from the picker onto a message to attach it there. Tap it to see who placed it, save it to your collection or adjust one of your own. Tap a sticker in the picker and press Send to post it as a separate message.
+- Import a transparent or animated sticker, or take a photo and cut out the subject on your device. Supported Apple devices can also make animated stickers from Live Photos.
+- OwnTalk Extensions 0.10.0 lets devices share a personal sticker collection and attach stickers without adding replies to the conversation. Retrying an interrupted placement keeps a single sticker on the original message.
+
 ## 1.3.0 (131) — 29 November 2026
 
 - Make a sticker from a photo on your device or in a chat. Tap the subject or draw a box around it, touch up the edges with a brush, and add a caption or a white outline.
