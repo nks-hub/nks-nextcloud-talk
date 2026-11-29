@@ -70,6 +70,13 @@ class _StickerEditorState extends State<_StickerEditor> {
   Offset? _selectionOrigin;
   Rect? _selectionBox;
   StickerEffect _effect = StickerEffect.original;
+  StickerFinish _sourceFinish = StickerFinish.none;
+  StickerFinish get _finishSurface => switch (_effect) {
+    StickerEffect.shiny => StickerFinish.shiny,
+    StickerEffect.puffy => StickerFinish.puffy,
+    StickerEffect.original => _sourceFinish,
+    _ => StickerFinish.none,
+  };
   bool _busy = false, _rendering = false, _failed = false;
   bool _preview = false;
   int _revision = 0;
@@ -107,6 +114,7 @@ class _StickerEditorState extends State<_StickerEditor> {
           caption: label,
           direction: direction,
           cancelled: cancelled,
+          finish: _finishSurface,
         );
         if (!cancelled()) {
           setState(() {
@@ -179,6 +187,7 @@ class _StickerEditorState extends State<_StickerEditor> {
     try {
       Uint8List photo = widget.bytes;
       if (widget.isSticker) {
+        _sourceFinish = StickerPng.finishOf(photo);
         final original = StickerPng.inspect(photo, extractPoster: true);
         if (original.poster case final poster?) {
           _animation = _styledAnimation = photo;
@@ -325,7 +334,7 @@ class _StickerEditorState extends State<_StickerEditor> {
         preserveCanvas: widget.isSticker && _history.isEmpty,
       );
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-        Navigator.pop(context, png);
+        Navigator.pop(context, StickerPng.withFinish(png, _finishSurface));
       }
     } on Object {
       if (mounted) {
@@ -459,21 +468,31 @@ class _StickerEditorState extends State<_StickerEditor> {
                 );
               },
               onPointerCancel: (e) => end(e.pointer),
-              child: CustomPaint(
-                painter: _MaskPainter(
-                  source,
-                  _layer,
-                  frame,
-                  _effect == StickerEffect.outline,
-                  _preview,
-                  _caption.text,
-                  Directionality.of(context),
-                  widget.isSticker && _history.isEmpty,
-                  Theme.of(context).colorScheme.surfaceContainer,
-                  Theme.of(context).colorScheme.surfaceContainerHighest,
-                  _selectionBox,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: CustomPaint(
+                  painter: _StickerBackgroundPainter(
+                    Theme.of(context).colorScheme.surfaceContainer,
+                    Theme.of(context).colorScheme.surfaceContainerHighest,
+                  ),
+                  child: StickerFinishView(
+                    finish: _preview ? _finishSurface : StickerFinish.none,
+                    child: CustomPaint(
+                      painter: _MaskPainter(
+                        source,
+                        _layer,
+                        frame,
+                        _effect == StickerEffect.outline,
+                        _preview,
+                        _caption.text,
+                        Directionality.of(context),
+                        widget.isSticker && _history.isEmpty,
+                        _selectionBox,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
                 ),
-                child: const SizedBox.expand(),
               ),
             ),
           );
@@ -723,6 +742,30 @@ class _StickerEditorState extends State<_StickerEditor> {
   }
 }
 
+class _StickerBackgroundPainter extends CustomPainter {
+  const _StickerBackgroundPainter(this.background, this.check);
+  final Color background, check;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final tile = Paint()..color = check;
+    final area = Offset.zero & size;
+    canvas.drawRect(area, Paint()..color = background);
+    for (var y = 0; y < size.height; y += 16) {
+      for (var x = (y ~/ 16).isEven ? 0 : 16; x < size.width; x += 32) {
+        canvas.drawRect(
+          Rect.fromLTWH(x.toDouble(), y.toDouble(), 16, 16),
+          tile,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StickerBackgroundPainter old) =>
+      background != old.background || check != old.check;
+}
+
 class _MaskPainter extends CustomPainter {
   const _MaskPainter(
     this.source,
@@ -733,8 +776,6 @@ class _MaskPainter extends CustomPainter {
     this.caption,
     this.direction,
     this.preserveCanvas,
-    this.background,
-    this.check,
     this.selectionBox,
   );
   final StickerSource source;
@@ -744,23 +785,10 @@ class _MaskPainter extends CustomPainter {
   final bool preview, preserveCanvas;
   final String caption;
   final TextDirection direction;
-  final Color background, check;
   final Rect? selectionBox;
   @override
   void paint(Canvas canvas, Size size) {
-    final tile = Paint()..color = check;
-    final area = Offset.zero & size;
     canvas.save();
-    canvas.clipRRect(RRect.fromRectAndRadius(area, const Radius.circular(12)));
-    canvas.drawRect(area, Paint()..color = background);
-    for (var y = 0; y < size.height; y += 16) {
-      for (var x = (y ~/ 16).isEven ? 0 : 16; x < size.width; x += 32) {
-        canvas.drawRect(
-          Rect.fromLTWH(x.toDouble(), y.toDouble(), 16, 16),
-          tile,
-        );
-      }
-    }
     if (preview && layer != null && !layer!.bounds.isEmpty) {
       final square = math.min(size.width, size.height);
       canvas.translate((size.width - square) / 2, (size.height - square) / 2);
@@ -820,8 +848,6 @@ class _MaskPainter extends CustomPainter {
       frame != old.frame ||
       selectionBox != old.selectionBox ||
       outline != old.outline ||
-      background != old.background ||
-      check != old.check ||
       preview != old.preview ||
       caption != old.caption ||
       direction != old.direction ||

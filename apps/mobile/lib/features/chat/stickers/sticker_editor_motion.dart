@@ -13,6 +13,7 @@ Future<Uint8List?> styleStickerMotion(
   required String caption,
   required ui.TextDirection direction,
   required bool Function() cancelled,
+  StickerFinish finish = StickerFinish.none,
 }) async {
   if (effect == StickerEffect.original && caption.trim().isEmpty) return source;
   final count = StickerPng.inspect(source).frames;
@@ -67,8 +68,11 @@ Future<Uint8List?> styleStickerMotion(
         } finally {
           frame.image.dispose();
         }
-        if (png.size > 2 * 1024 * 1024 - 12) break;
-        if (i == count - 1) return png.finish();
+        if (png.size + (finish == StickerFinish.none ? 0 : 13) >
+            2 * 1024 * 1024 - 12) {
+          break;
+        }
+        if (i == count - 1) return StickerPng.withFinish(png.finish(), finish);
       }
     } finally {
       codec.dispose();

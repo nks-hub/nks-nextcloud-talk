@@ -4,10 +4,12 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_editor.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_editor_image.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_image.dart';
+import 'package:nextcloudtalk/features/chat/stickers/sticker_png.dart';
 import 'package:nextcloudtalk/l10n/generated/app_localizations.dart';
 
 final _photo = base64Decode(
@@ -68,6 +70,38 @@ Future<void> _open(
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const tilt = MethodChannel('com.nkshub.nextcloudtalk/sticker_tilt');
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(tilt, (_) async => null);
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(tilt, null);
+  });
+  testWidgets('the still preview and saved sticker share the puffy finish', (
+    tester,
+  ) async {
+    Uint8List? result;
+    await _open(tester, (png) => result = png);
+    final use = find.widgetWithText(FilledButton, 'Use sticker');
+    bool ready() => tester.widget<FilledButton>(use).onPressed != null;
+    await _awaitState(tester, ready);
+    await tester.ensureVisible(find.text('Puffy'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('Puffy'));
+    await tester.pump();
+    await _awaitState(tester, ready);
+    expect(
+      tester.widget<StickerFinishView>(find.byType(StickerFinishView)).finish,
+      StickerFinish.puffy,
+    );
+    await tester.tap(use);
+    await _awaitState(tester, () => result != null);
+    expect(StickerPng.finishOf(result!), StickerFinish.puffy);
+    expect(StickerPng.inspect(result!).frames, 1);
+  });
   testWidgets('remix adds an effect and caption to every animation frame', (
     tester,
   ) async {
@@ -78,9 +112,9 @@ void main() {
       source: _motion,
       variant: true,
     );
-    await tester.ensureVisible(find.text('White outline'));
+    await tester.ensureVisible(find.text('Shiny'));
     await tester.pump(const Duration(milliseconds: 350));
-    await tester.tap(find.text('White outline'));
+    await tester.tap(find.text('Shiny'));
     await tester.enterText(find.byType(TextField), 'Woof');
     await tester.pump(const Duration(milliseconds: 350));
     final use = find.widgetWithText(FilledButton, 'Use sticker');
@@ -94,6 +128,7 @@ void main() {
     await tester.tap(use);
     await _awaitState(tester, () => result != null);
     expect(result, orderedEquals(preview));
+    expect(StickerPng.finishOf(result!), StickerFinish.shiny);
     expect(result, isNot(orderedEquals(_motion)));
     await tester.runAsync(() async {
       final codec = await ui.instantiateImageCodec(result!);

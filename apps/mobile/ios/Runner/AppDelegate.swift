@@ -123,6 +123,7 @@ final class AppleDeepLinkDelivery {
   private var clipboardImageChannel: ClipboardImageChannel?
   private var stickerSubjectChannel: StickerSubjectChannel?
   private var stickerPhotoPicker: StickerPhotoPicker?
+  private var stickerTiltChannel: StickerTiltChannel?
   private var callPictureInPicture: CallPictureInPicture?
   /// Built at launch, not with the engine: a VoIP push can arrive at a
   /// terminated app, and iOS requires the call to be reported to CallKit from
@@ -322,6 +323,8 @@ final class AppleDeepLinkDelivery {
     )
     stickerPhotoPicker?.dispose()
     stickerPhotoPicker = StickerPhotoPicker(messenger: engineBridge.applicationRegistrar.messenger(), presenter: ContactPickerChannel.activeViewController)
+    stickerTiltChannel?.dispose()
+    stickerTiltChannel = StickerTiltChannel(messenger: engineBridge.applicationRegistrar.messenger())
     stickerSubjectChannel?.dispose()
     stickerSubjectChannel = StickerSubjectChannel(messenger: engineBridge.applicationRegistrar.messenger())
     clipboardImageChannel?.dispose()
