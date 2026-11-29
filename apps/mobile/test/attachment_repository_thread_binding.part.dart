@@ -13,11 +13,16 @@ void _registerAttachmentRepositoryThreadBindingTests() {
           final root = await database
               .select(database.cachedChatMessages)
               .getSingle();
-          final binding = AttachmentThreadBinding.fromCachedRoot(
-            root: root,
+          final binding = AttachmentThreadBinding.fromCachedTarget(
+            target: root,
             accountId: 'account-a',
             roomToken: 'rooma123',
-            rootMessageId: 42,
+            metadata: AttachmentMetadata(
+              kind: AttachmentMessageKind.file,
+              replyTo: 42,
+              threadId: null,
+              silent: false,
+            ),
           );
           final stale = AttachmentMetadata(
             kind: AttachmentMessageKind.file,
@@ -151,15 +156,84 @@ void _registerAttachmentRepositoryThreadBindingTests() {
           .getSingle();
 
       expect(
-        () => AttachmentThreadBinding.fromCachedRoot(
-          root: root,
+        () => AttachmentThreadBinding.fromCachedTarget(
+          target: root,
           accountId: 'account-a',
           roomToken: 'rooma123',
-          rootMessageId: 42,
+          metadata: AttachmentMetadata(
+            kind: AttachmentMessageKind.file,
+            replyTo: 42,
+            threadId: null,
+            silent: false,
+          ),
         ),
         throwsStateError,
       );
     });
+
+    test(
+      'a quoted child keeps its ID and cannot be used as the thread root',
+      () async {
+        final database = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(database.close);
+        await _insertAccount(database, 'account-a');
+        await _insertCachedThreadRoot(
+          database,
+          rootId: 45,
+          named: false,
+          threadId: 42,
+        );
+        final target = await database
+            .select(database.cachedChatMessages)
+            .getSingle();
+        final runtime = _runtime(
+          accountId: 'account-a',
+          sourceHandle: 'nctalk-media-v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          replyTo: 45,
+          threadId: null,
+        );
+        AttachmentThreadBinding bind(
+          CachedChatMessage cached,
+          AttachmentMetadata metadata,
+        ) => AttachmentThreadBinding.fromCachedTarget(
+          target: cached,
+          accountId: 'account-a',
+          roomToken: 'rooma123',
+          metadata: metadata,
+        );
+        final quote = runtime.job.draft.metadata;
+        final current = bind(target, quote).applyTo(quote);
+        expect(current.replyTo, 45);
+        expect(current.threadId, isNull);
+        expect(
+          () => bind(
+            target,
+            AttachmentMetadata(
+              kind: AttachmentMessageKind.file,
+              threadId: 45,
+              replyTo: null,
+              silent: false,
+            ),
+          ),
+          throwsStateError,
+        );
+        expect(
+          () => bind(target.copyWith(threadId: const Value(41)), quote),
+          throwsStateError,
+        );
+        await AttachmentRepository(database).persistAdmission(
+          account: runtime.snapshot.accounts.values.single,
+          job: runtime.job,
+          metadata: runtime.metadata,
+          updatedAt: DateTime.utc(2026, 8, 26),
+        );
+        final stored = await database
+            .select(database.attachmentJobs)
+            .getSingle();
+        expect(stored.replyTo, 45);
+        expect(stored.threadId, isNull);
+      },
+    );
 
     for (final scope in const <String>[
       'missing root',
@@ -215,6 +289,7 @@ Future<void> _insertCachedThreadRoot(
   String title = 'Synthetic thread',
   bool deleted = false,
   bool validPayload = true,
+  int? threadId,
 }) {
   final response =
       readFixtureJson(
@@ -227,7 +302,7 @@ Future<void> _insertCachedThreadRoot(
   final root = message['parent']! as Map<String, Object?>
     ..['id'] = rootId
     ..['token'] = roomToken
-    ..['threadId'] = rootId
+    ..['threadId'] = threadId ?? rootId
     ..['isThread'] = named
     ..['threadTitle'] = named ? title : null
     ..['threadReplies'] = named ? 0 : 1
@@ -248,7 +323,7 @@ Future<void> _insertCachedThreadRoot(
           referenceId: '',
           displayText: 'Thread root',
           deleted: deleted,
-          threadId: Value(rootId),
+          threadId: Value(threadId ?? rootId),
           rawJson: validPayload ? jsonEncode(root) : '{invalid',
         ),
       );

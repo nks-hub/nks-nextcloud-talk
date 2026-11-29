@@ -6,64 +6,79 @@ import 'app_database.dart';
 
 final class AttachmentThreadBinding {
   const AttachmentThreadBinding._({
-    required this.rootMessageId,
+    required this.targetId,
     required this.isNamed,
     required this.title,
   });
 
-  factory AttachmentThreadBinding.fromCachedRoot({
-    required CachedChatMessage? root,
+  factory AttachmentThreadBinding.fromCachedTarget({
+    required CachedChatMessage? target,
     required String accountId,
     required String roomToken,
-    required int rootMessageId,
+    required AttachmentMetadata metadata,
   }) {
-    if (root == null ||
-        root.deleted ||
-        root.accountId != accountId ||
-        root.roomToken != roomToken ||
-        root.messageId != rootMessageId ||
-        !_isRootThreadId(root.threadId, rootMessageId)) {
+    final targetId = metadata.threadId ?? metadata.replyTo;
+    if (target == null ||
+        target.deleted ||
+        target.accountId != accountId ||
+        target.roomToken != roomToken ||
+        targetId == null ||
+        target.messageId != targetId) {
       throw StateError('Attachment thread binding is invalid');
     }
 
     final ChatMessage message;
     try {
-      message = ChatMessage.fromJson(jsonDecode(root.rawJson));
+      message = ChatMessage.fromJson(jsonDecode(target.rawJson));
     } on FormatException {
       throw StateError('Attachment thread binding is invalid');
     } on TalkProtocolException {
       throw StateError('Attachment thread binding is invalid');
     }
     if (message.deleted ||
-        message.messageId != rootMessageId ||
-        message.roomToken.value != roomToken ||
-        !_isRootThreadId(message.threadId, rootMessageId)) {
+        message.messageId != targetId ||
+        message.roomToken.value != roomToken) {
+      throw StateError('Attachment thread binding is invalid');
+    }
+
+    // A quoted child keeps its own message ID. Talk assigns the thread ID.
+    final threadId = message.threadId;
+    final isChild = threadId != null && threadId > 0 && threadId != targetId;
+    if (isChild) {
+      if (metadata.replyTo != targetId ||
+          metadata.threadId != null ||
+          target.threadId != threadId ||
+          message.isThread == true) {
+        throw StateError('Attachment reply target is invalid');
+      }
+    } else if (!_isRootThreadId(threadId, targetId) ||
+        !_isRootThreadId(target.threadId, targetId)) {
       throw StateError('Attachment thread binding is invalid');
     }
 
     if (message.isThread == true) {
       final title = message.threadTitle?.trim();
-      if (root.threadId != rootMessageId ||
-          message.threadId != rootMessageId ||
+      if (target.threadId != targetId ||
+          message.threadId != targetId ||
           title == null ||
           title.isEmpty ||
           title.length > 200) {
         throw StateError('Attachment thread binding is invalid');
       }
       return AttachmentThreadBinding._(
-        rootMessageId: rootMessageId,
+        targetId: targetId,
         isNamed: true,
         title: title,
       );
     }
     return AttachmentThreadBinding._(
-      rootMessageId: rootMessageId,
+      targetId: targetId,
       isNamed: false,
       title: null,
     );
   }
 
-  final int rootMessageId;
+  final int targetId;
   final bool isNamed;
   final String? title;
 
@@ -71,17 +86,17 @@ final class AttachmentThreadBinding {
     kind: metadata.kind,
     caption: metadata.caption,
     photoAlbum: metadata.photoAlbum,
-    replyTo: isNamed ? null : rootMessageId,
-    threadId: isNamed ? rootMessageId : null,
+    replyTo: isNamed ? null : targetId,
+    threadId: isNamed ? targetId : null,
     threadTitle: isNamed ? title : null,
     silent: metadata.silent,
   );
 
   bool matches(AttachmentMetadata metadata) =>
-      metadata.replyTo == (isNamed ? null : rootMessageId) &&
-      metadata.threadId == (isNamed ? rootMessageId : null) &&
+      metadata.replyTo == (isNamed ? null : targetId) &&
+      metadata.threadId == (isNamed ? targetId : null) &&
       metadata.threadTitle == (isNamed ? title : null);
 }
 
-bool _isRootThreadId(int? threadId, int rootMessageId) =>
-    threadId == null || threadId == 0 || threadId == rootMessageId;
+bool _isRootThreadId(int? threadId, int targetId) =>
+    threadId == null || threadId == 0 || threadId == targetId;

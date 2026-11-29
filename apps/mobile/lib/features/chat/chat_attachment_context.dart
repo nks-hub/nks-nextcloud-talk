@@ -146,21 +146,21 @@ final class ChatAttachmentContextResolver {
     required ConversationToken roomToken,
     required AttachmentMetadata metadata,
   }) async {
-    final rootMessageId = metadata.threadId ?? metadata.replyTo;
-    if (rootMessageId == null) {
+    final targetId = metadata.threadId ?? metadata.replyTo;
+    if (targetId == null) {
       return metadata;
     }
-    final root = await _chat.getMessage(
+    final target = await _chat.getMessage(
       accountId: accountId.value,
       roomToken: roomToken.value,
-      messageId: rootMessageId,
+      messageId: targetId,
     );
     try {
-      return AttachmentThreadBinding.fromCachedRoot(
-        root: root,
+      return AttachmentThreadBinding.fromCachedTarget(
+        target: target,
         accountId: accountId.value,
         roomToken: roomToken.value,
-        rootMessageId: rootMessageId,
+        metadata: metadata,
       ).applyTo(metadata);
     } on StateError {
       throw const ChatAttachmentContextException(

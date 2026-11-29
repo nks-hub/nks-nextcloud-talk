@@ -487,23 +487,23 @@ final class AttachmentRepository {
 
   Future<void> _verifyThreadBinding(AttachmentJob job) async {
     final metadata = job.draft.metadata;
-    final rootMessageId = metadata.threadId ?? metadata.replyTo;
-    if (rootMessageId == null) {
+    final targetId = metadata.threadId ?? metadata.replyTo;
+    if (targetId == null) {
       return;
     }
-    final root =
+    final target =
         await (_database.select(_database.cachedChatMessages)..where(
               (message) =>
                   message.accountId.equals(job.accountId.value) &
                   message.roomToken.equals(job.draft.roomToken.value) &
-                  message.messageId.equals(rootMessageId),
+                  message.messageId.equals(targetId),
             ))
             .getSingleOrNull();
-    final binding = AttachmentThreadBinding.fromCachedRoot(
-      root: root,
+    final binding = AttachmentThreadBinding.fromCachedTarget(
+      target: target,
       accountId: job.accountId.value,
       roomToken: job.draft.roomToken.value,
-      rootMessageId: rootMessageId,
+      metadata: metadata,
     );
     if (!binding.matches(metadata)) {
       throw StateError('Attachment thread binding changed before admission');
