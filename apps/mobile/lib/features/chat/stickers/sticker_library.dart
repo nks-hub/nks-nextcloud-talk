@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -8,6 +9,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:talk_protocol/talk_protocol.dart';
+import 'package:uuid/uuid.dart';
+
+import 'sticker_png.dart';
+
+part 'sticker_visibility.dart';
+part 'sticker_sync_index.dart';
 
 final stickerLibraryProvider = Provider<StickerLibrary>((ref) {
   final library = StickerLibrary();
@@ -20,14 +27,24 @@ final class StickerLibraryFull implements Exception {
 }
 
 final class LibrarySticker {
-  const LibrarySticker._(this.file, this.size, this.modified);
+  const LibrarySticker._(
+    this._store,
+    this._account,
+    this.file,
+    this.size,
+    this.modified,
+  );
+
+  final StickerLibrary _store;
+  final AccountId _account;
 
   final File file;
   final int size;
   final DateTime modified;
 
   String get id => p.basenameWithoutExtension(file.path);
-  Future<Uint8List> readBytes() async {
+  // Windows does not allow removing a PNG while a thumbnail still reads it.
+  Future<Uint8List> readBytes() => _store._ordered(_account, () async {
     final input = await file.open();
     try {
       final length = await input.length();
@@ -42,7 +59,7 @@ final class LibrarySticker {
     } finally {
       await input.close();
     }
-  }
+  });
 }
 
 final class StickerLibrary extends ChangeNotifier {
@@ -52,6 +69,15 @@ final class StickerLibrary extends ChangeNotifier {
   static const maxItemBytes = 2 * 1024 * 1024;
   static const maxTotalBytes = 32 * 1024 * 1024;
   static const maxDimension = 1024;
+  void _visibilityChanged() {
+    if (!_closed) notifyListeners();
+  }
+
+  final _localChanges = StreamController<AccountId>.broadcast();
+  Stream<AccountId> get localChanges => _localChanges.stream;
+  final _generations = <AccountId, int>{};
+  int generation(AccountId account) => _generations[account] ?? 0;
+
   final Directory? _root;
   final _pending = <AccountId, Future<void>>{};
   static final _fileName = RegExp(r'^[0-9a-f]{64}\.png$');
@@ -64,15 +90,20 @@ final class StickerLibrary extends ChangeNotifier {
   }
 
   Future<List<LibrarySticker>> list(AccountId account) =>
-      _ordered(account, () async => _scan(await _directory(account)));
+      _ordered(account, () async => _scan(account, await _directory(account)));
 
-  Future<List<LibrarySticker>> _scan(Directory directory) async {
+  Future<List<LibrarySticker>> _scan(
+    AccountId account,
+    Directory directory,
+  ) async {
     final found = <LibrarySticker>[];
     if (!await directory.exists()) return found;
     await for (final file in directory.list(followLinks: false)) {
       if (file is! File || !_fileName.hasMatch(p.basename(file.path))) continue;
       final stat = await file.stat();
-      found.add(LibrarySticker._(file, stat.size, stat.modified));
+      found.add(
+        LibrarySticker._(this, account, file, stat.size, stat.modified),
+      );
     }
     found.sort((a, b) {
       final order = b.modified.compareTo(a.modified);
@@ -88,58 +119,72 @@ final class StickerLibrary extends ChangeNotifier {
     // Keep one immutable snapshot from validation through hashing and writing.
     final png = Uint8List.fromList(bytes);
     return _ordered(account, () async {
-      final directory = await _directory(account);
-      final id = sha256.convert(png).toString();
-      final entries = await _scan(directory);
-      final existing = entries.where((entry) => entry.id == id).firstOrNull;
-      if (existing != null) return existing;
-      final used = entries.fold<int>(0, (sum, entry) => sum + entry.size);
-      if (entries.length >= maxItems || used + png.length > maxTotalBytes) {
-        throw const StickerLibraryFull();
-      }
-      await _validate(png);
-      await directory.create(recursive: true);
-      final file = File(p.join(directory.path, '$id.png'));
-      final staging = File(p.join(directory.path, '.new'));
-      try {
-        await staging.writeAsBytes(png, flush: true);
-        await staging.rename(file.path);
-      } finally {
-        if (await staging.exists()) await staging.delete();
-      }
-      if (!_closed) notifyListeners();
-      return LibrarySticker._(file, png.length, await file.lastModified());
+      return _savePng(account, png, local: true);
     });
   }
 
+  Future<LibrarySticker> _savePng(
+    AccountId account,
+    Uint8List png, {
+    required bool local,
+  }) async {
+    final directory = await _directory(account);
+    final id = sha256.convert(png).toString();
+    final entries = await _scan(account, directory);
+    final existing = entries.where((entry) => entry.id == id).firstOrNull;
+    if (existing != null) return existing;
+    final used = entries.fold<int>(0, (sum, entry) => sum + entry.size);
+    if (entries.length >= maxItems || used + png.length > maxTotalBytes) {
+      throw const StickerLibraryFull();
+    }
+    await _validate(png);
+    await directory.create(recursive: true);
+    final file = File(p.join(directory.path, '$id.png'));
+    final staging = _stagingFile(directory, id);
+    try {
+      await staging.writeAsBytes(png, flush: true);
+      Future<void> publish() async {
+        await staging.rename(file.path);
+      }
+
+      if (local) {
+        await _changeStickerFile(directory, id, true, publish);
+      } else {
+        await publish();
+      }
+    } finally {
+      if (await staging.exists()) await staging.delete();
+    }
+    if (!_closed) {
+      notifyListeners();
+      if (local) _localChanges.add(account);
+    }
+    return LibrarySticker._(
+      this,
+      account,
+      file,
+      png.length,
+      await file.lastModified(),
+    );
+  }
+
   static void checkPngHeader(Uint8List png) {
-    if (png.length < 33 || png.length > maxItemBytes) {
-      throw const FormatException('Invalid sticker size');
-    }
-    if (!listEquals(png.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]) ||
-        !listEquals(png.sublist(12, 16), [73, 72, 68, 82])) {
-      throw const FormatException('Expected a PNG sticker');
-    }
-    final header = ByteData.sublistView(png);
-    final width = header.getUint32(16);
-    final height = header.getUint32(20);
-    if (width < 1 ||
-        width > maxDimension ||
-        height < 1 ||
-        height > maxDimension) {
-      throw const FormatException('Invalid sticker dimensions');
-    }
+    StickerPng.inspect(png);
   }
 
   static Future<void> _validate(Uint8List png) async {
-    checkPngHeader(png);
+    final frames = StickerPng.inspect(png).frames;
     ui.Codec? codec;
     try {
       codec = await ui.instantiateImageCodec(png);
-      if (codec.frameCount != 1) {
-        throw const FormatException('Expected one frame');
+      if (codec.frameCount != frames) {
+        throw const FormatException('Unsupported sticker animation');
       }
-      (await codec.getNextFrame()).image.dispose();
+      for (var i = 0; i < frames; i++) {
+        (await codec.getNextFrame()).image.dispose();
+      }
+    } on Exception {
+      throw const FormatException('Unreadable sticker image');
     } finally {
       codec?.dispose();
     }
@@ -153,15 +198,24 @@ final class StickerLibrary extends ChangeNotifier {
         }
         final directory = await _directory(account);
         final file = File(p.join(directory.path, name));
-        if (await file.exists()) await file.delete();
-        if (!_closed) notifyListeners();
+        if (!await file.exists()) return;
+        await _changeStickerFile(directory, id, false, () async {
+          await file.delete();
+        });
+        if (!_closed) {
+          notifyListeners();
+          _localChanges.add(account);
+        }
       });
 
-  Future<void> delete(AccountId account) => _ordered(account, () async {
-    final directory = await _directory(account);
-    if (await directory.exists()) await directory.delete(recursive: true);
-    if (!_closed) notifyListeners();
-  });
+  Future<void> delete(AccountId account) {
+    _generations[account] = generation(account) + 1;
+    return _ordered(account, () async {
+      final directory = await _directory(account);
+      if (await directory.exists()) await directory.delete(recursive: true);
+      if (!_closed) notifyListeners();
+    });
+  }
 
   Future<T> _ordered<T>(AccountId account, Future<T> Function() action) {
     final previous = _pending[account] ?? Future<void>.value();
@@ -179,6 +233,7 @@ final class StickerLibrary extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    unawaited(_localChanges.close());
     super.dispose();
   }
 }
