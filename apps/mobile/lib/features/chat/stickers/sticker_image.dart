@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -105,7 +103,7 @@ class StickerFinishView extends StatelessWidget {
   Widget build(BuildContext context) {
     if (finish == StickerFinish.none ||
         MediaQuery.disableAnimationsOf(context) ||
-        !TickerMode.of(context) ||
+        !TickerMode.valuesOf(context).enabled ||
         (defaultTargetPlatform != TargetPlatform.iOS &&
             defaultTargetPlatform != TargetPlatform.android)) {
       return child;
@@ -114,8 +112,9 @@ class StickerFinishView extends StatelessWidget {
       stream: _tilt,
       builder: (context, snapshot) {
         final tilt = snapshot.data;
-        if (tilt == null || !tilt.dx.isFinite || !tilt.dy.isFinite)
+        if (tilt == null || !tilt.dx.isFinite || !tilt.dy.isFinite) {
           return child;
+        }
         final center = (.5 + tilt.dx * .32 + tilt.dy * .12).clamp(.12, .88);
         final shiny = finish == StickerFinish.shiny;
         return ShaderMask(

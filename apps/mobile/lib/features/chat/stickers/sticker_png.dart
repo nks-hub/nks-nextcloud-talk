@@ -34,8 +34,9 @@ final class StickerPng {
     final after = previous == StickerFinish.none ? 33 : 46;
     final extra = finish == StickerFinish.none ? 0 : 13;
     final result = Uint8List(png.length - after + 33 + extra);
-    if (result.length > 2 * 1024 * 1024)
+    if (result.length > 2 * 1024 * 1024) {
       throw const FormatException('Sticker too large');
+    }
     result.setRange(0, 33, png);
     if (extra != 0) {
       ByteData.sublistView(result)

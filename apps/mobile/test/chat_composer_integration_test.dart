@@ -58,9 +58,11 @@ part 'chat_composer_compact_reply_test.part.dart';
 part 'chat_composer_templates_test.part.dart';
 part 'chat_composer_draft_handoff_test.part.dart';
 part 'chat_composer_sticker_placement_test.part.dart';
+part 'chat_composer_attachment_capabilities.part.dart';
 
-void main() {
+void main({bool stickersOnly = false}) {
   _registerStickerPlacementTests();
+  if (stickersOnly) return;
   _registerGiphyGalleryTests();
   _registerDraftHandoffTests();
   _registerComposerFeatureTests();
@@ -634,6 +636,7 @@ final class _ComposerHarness {
   static Future<_ComposerHarness> create({
     FakeOwnTalkServer? ownTalk,
     bool voice = false,
+    bool caption = false,
     int maximumSourceBytes = durableAttachmentDefaultMaximumBytes,
   }) async {
     final database = openTestDatabase();
@@ -740,7 +743,7 @@ final class _ComposerHarness {
           return ownTalk.handle(request);
         }
         if (request.url.path.endsWith('/cloud/capabilities')) {
-          final capabilities = _attachmentCapabilities(voice);
+          final capabilities = _attachmentCapabilities(voice, caption: caption);
           if (ownTalk != null) {
             (((capabilities['ocs']! as Map<String, Object?>)['data']!
                         as Map<String, Object?>)['capabilities']!
@@ -939,29 +942,6 @@ HttpGiphyRepository _giphyRepository({void Function(Uri)? onRequest}) {
       return http.Response('', 404);
     }),
   );
-}
-
-Map<String, Object?> _attachmentCapabilities(bool voice) {
-  final result = capabilitiesJson(
-    talkFeatures: <String>[
-      if (voice) 'voice-message-sharing',
-      'conversation-v4',
-      'chat-v2',
-      'chat-reference-id',
-      'chat-replies',
-      'geo-location-sharing',
-    ],
-  );
-  final ocs = result['ocs']! as Map<String, Object?>;
-  final data = ocs['data']! as Map<String, Object?>;
-  final capabilities = data['capabilities']! as Map<String, Object?>;
-  final spreed = capabilities['spreed']! as Map<String, Object?>;
-  final config = spreed['config']! as Map<String, Object?>;
-  config['attachments'] = <String, Object?>{
-    'allowed': true,
-    'conversation-subfolders': true,
-  };
-  return result;
 }
 
 List<int> _attachmentProbeSuccess() => utf8.encode(

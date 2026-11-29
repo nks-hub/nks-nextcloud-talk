@@ -311,6 +311,63 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stickerRemoveMask => 'Brush out';
 
   @override
+  String get stickerMotionLive => 'Live';
+
+  @override
+  String get stickerMotionStill => 'Still photo';
+
+  @override
+  String get stickerMotionUnavailable =>
+      'Motion is unavailable for this photo. You can still use the photo.';
+
+  @override
+  String get stickerPickerDragHint =>
+      'Tap to add to your message. Drag onto a bubble to attach.';
+
+  @override
+  String get stickerSyncFailed => 'Could not sync your stickers';
+
+  @override
+  String get stickerEffectTitle => 'Effect';
+
+  @override
+  String get stickerEffectOriginal => 'Original';
+
+  @override
+  String get stickerEffectComic => 'Comic';
+
+  @override
+  String get stickerEffectPuffy => 'Puffy';
+
+  @override
+  String get stickerEffectShiny => 'Shiny';
+
+  @override
+  String get stickerDetails => 'Sticker details';
+
+  @override
+  String get stickerHideOnDevice => 'Hide on this device';
+
+  @override
+  String get stickerShowHidden => 'Show hidden stickers';
+
+  @override
+  String get stickerDetailsUnavailable => 'Sender details unavailable';
+
+  @override
+  String get stickerRemoveFromMessage => 'Remove sticker from message';
+
+  @override
+  String get stickerMyPack => 'My stickers';
+
+  @override
+  String get stickerComposePreview => 'Selected sticker';
+
+  @override
+  String get stickerCaptionUnsupported =>
+      'Your text will stay in the composer. This server sends stickers without a caption.';
+
+  @override
   String get stickerOutline => 'White outline';
 
   @override

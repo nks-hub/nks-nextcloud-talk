@@ -11,7 +11,7 @@ final _animatedGif = base64Decode(
 
 void _registerGiphyGalleryTests() {
   testWidgets(
-    'stickers tab sends one normal PNG and keeps the composer draft',
+    'stickers tab stages a PNG and preserves the draft on a server without captions',
     (tester) async {
       _galleryWindow(tester, const Size(320, 660));
       final harness = (await tester.runAsync(_ComposerHarness.create))!;
@@ -47,6 +47,10 @@ void _registerGiphyGalleryTests() {
       final tile = find.byKey(ValueKey(entry.id));
       await _pumpUntil(tester, () => tile.hitTestable().evaluate().isNotEmpty);
       await tester.tap(tile);
+      final preview = find.byKey(const Key('composer-sticker-preview'));
+      await _pumpUntil(tester, () => preview.evaluate().isNotEmpty);
+      expect(harness.uploadedAttachments, isEmpty);
+      await tester.tap(find.byKey(const Key('send-message-gesture')));
       await _pumpUntil(tester, () => harness.finalizedMetadata.isNotEmpty);
       expect(harness.uploadedAttachments.single, orderedEquals(tinyPng));
       expect(

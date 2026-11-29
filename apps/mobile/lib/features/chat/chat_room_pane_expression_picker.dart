@@ -36,6 +36,13 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
         room == _key &&
         generation == _textSendGeneration &&
         !_isReadOnlyNow();
+    final canDrop =
+        fileAttachmentSupported &&
+        !checkingAttachments &&
+        ref
+                .watch(stickerPlacementSupportProvider(room.accountId))
+                .valueOrNull ==
+            true;
     return _ExpressionPicker(
       key: ValueKey(room),
       accountId: account,
@@ -52,13 +59,15 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
       onShowGifs: () {
         if (!_giphyRequested) _update(() => _giphyRequested = true);
       },
-      buildStickers: () => StickerLibraryPanel(
+      buildStickers: () => StickerPackPicker(
+        onDrop: canDrop ? _stickerDropHandler(room, generation) : null,
         account: account,
         library: ref.read(stickerLibraryProvider),
+        sync: ref.read(stickerLibrarySyncProvider),
         selectionHint: checkingAttachments
             ? strings.mediaCapabilityChecking
             : fileAttachmentSupported
-            ? null
+            ? (canDrop ? strings.stickerPickerDragHint : null)
             : strings.mediaCapabilityUnavailable,
         onCreate: () async {
           if (canSelect()) await _createStickerFromGallery();
@@ -70,7 +79,7 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
             ? null
             : (bytes) async {
                 if (!canSelect()) return;
-                await _sendSticker(bytes);
+                _selectComposerSticker(bytes);
               },
       ),
       buildGifs: () {
@@ -145,9 +154,12 @@ final class _TimelineWithExpressionPicker extends StatelessWidget {
           children: [
             Expanded(child: timeline),
             if (panel != null)
-              _ExpressionViewport(
-                height: math.min(preferred, bounds.maxHeight),
-                child: panel,
+              StickerDragBackdrop(
+                collapse: true,
+                child: _ExpressionViewport(
+                  height: math.min(preferred, bounds.maxHeight),
+                  child: panel,
+                ),
               ),
           ],
         );
@@ -236,7 +248,9 @@ final class _DesktopExpressionPickerState
           top: bottom - height,
           width: width,
           height: height,
-          child: _ExpressionViewport(height: height, child: widget.picker),
+          child: StickerDragBackdrop(
+            child: _ExpressionViewport(height: height, child: widget.picker),
+          ),
         ),
       ],
     );

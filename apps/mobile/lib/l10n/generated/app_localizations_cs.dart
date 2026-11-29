@@ -314,6 +314,64 @@ class AppLocalizationsCs extends AppLocalizations {
   String get stickerRemoveMask => 'Odebrat štětcem';
 
   @override
+  String get stickerMotionLive => 'Živá';
+
+  @override
+  String get stickerMotionStill => 'Fotografie';
+
+  @override
+  String get stickerMotionUnavailable =>
+      'Pohyb se z této fotky nepodařilo načíst. Můžeš použít samotnou fotku.';
+
+  @override
+  String get stickerPickerDragHint =>
+      'Klepnutím vložíš nálepku do zprávy. Přetažením ji přilepíš na bublinu.';
+
+  @override
+  String get stickerSyncFailed =>
+      'Sbírku nálepek se nepodařilo synchronizovat.';
+
+  @override
+  String get stickerEffectTitle => 'Efekt';
+
+  @override
+  String get stickerEffectOriginal => 'Původní';
+
+  @override
+  String get stickerEffectComic => 'Komiks';
+
+  @override
+  String get stickerEffectPuffy => 'Plastická';
+
+  @override
+  String get stickerEffectShiny => 'Lesklá';
+
+  @override
+  String get stickerDetails => 'Podrobnosti o nálepkách';
+
+  @override
+  String get stickerHideOnDevice => 'Skrýt na tomto zařízení';
+
+  @override
+  String get stickerShowHidden => 'Zobrazit skryté nálepky';
+
+  @override
+  String get stickerDetailsUnavailable => 'Údaje o odesílateli nejsou dostupné';
+
+  @override
+  String get stickerRemoveFromMessage => 'Odebrat nálepku ze zprávy';
+
+  @override
+  String get stickerMyPack => 'Moje nálepky';
+
+  @override
+  String get stickerComposePreview => 'Vybraná nálepka';
+
+  @override
+  String get stickerCaptionUnsupported =>
+      'Text zůstane rozepsaný. Tento server odesílá nálepky bez popisku.';
+
+  @override
   String get stickerOutline => 'Bílý obrys';
 
   @override

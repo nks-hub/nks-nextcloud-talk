@@ -53,6 +53,9 @@ import 'composer/draft_handoff.dart';
 import 'stickers/sticker_placement_delivery.dart';
 import 'stickers/sticker_editor.dart';
 import 'stickers/sticker_library_panel.dart';
+import 'stickers/sticker_pack_picker.dart';
+import 'stickers/sticker_image.dart';
+import 'stickers/sticker_library_sync.dart';
 import 'stickers/sticker_surface.dart';
 import '../owntalk_extensions/owntalk_room_extras.dart';
 import 'chat_pin_reminder_schedule.dart';
@@ -101,6 +104,7 @@ export 'chat_thread_context.dart';
 
 part 'chat_room_pane_actions.dart';
 part 'chat_room_pane_stickers.dart';
+part 'chat_room_pane_sticker_composer.dart';
 part 'chat_room_pane_reminders.dart';
 part 'chat_room_pane_attachment_menu.dart';
 part 'chat_room_pane_composer.dart';
@@ -165,6 +169,7 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
   final FocusNode _composerFocusNode = FocusNode();
   int _composerFocusGeneration = 0;
   bool _emojiPickerOpen = false;
+  Uint8List? _pendingSticker;
   bool _stickerSubmitting = false;
   final _expressionPaneKey = GlobalKey();
   bool _emojiPickerPending = false;
@@ -360,6 +365,8 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
     _scrollController.resetExtentTracking();
     _sendGeneration++;
     _textSendGeneration++;
+    _pendingSticker = null;
+    _stickerSubmitting = false;
     _composerFocusGeneration++;
     _resetJumpForScope();
     _sending = false;
@@ -675,6 +682,7 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(stickerAccountSyncProvider(AccountId.parse(widget.account.id)));
     final issue = _selectedUndeliveredMessage();
     ref.listen(composerDraftFocusProvider, (_, key) {
       if (key == _key) _focusOpenedDraft(key!);
@@ -862,7 +870,9 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
               .where((message) => message.messageId > (_islandEntryNewest ?? 0))
               .length;
     final operations = _withUndeliveredSelection(
-      _withOwnReplies(operationsValue.valueOrNull ?? const <StoredTextSendOperation>[]),
+      _withOwnReplies(
+        operationsValue.valueOrNull ?? const <StoredTextSendOperation>[],
+      ),
       issue,
     );
     final deliveryStates = <int, OutgoingMessageDeliveryState>{
@@ -982,57 +992,15 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
             ),
           )
         : null;
-    final sendButton = SizedBox.square(
-      dimension: 48,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          IconButton(
-            key: const Key('send-message'),
-            onPressed: _sending ? null : _send,
-            tooltip: strings.sendMessage,
-            // A plain arrow in the theme colour, like the other actions in the
-            // row; the filled disc is gone.
-            color: Theme.of(context).colorScheme.primary,
-            icon: _sending
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.send_rounded),
-          ),
-          MouseRegion(
-            // The overlay takes every pointer, so the button underneath never
-            // sees a hover; the cursor and the tooltip are given back here.
-            cursor: _sending
-                ? SystemMouseCursors.basic
-                : SystemMouseCursors.click,
-            child: Tooltip(
-              message: strings.sendMessage,
-              excludeFromSemantics: true,
-              triggerMode: TooltipTriggerMode.manual,
-              child: GestureDetector(
-                key: const Key('send-message-gesture'),
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                onTap: _sending ? null : _send,
-                onLongPress: _sending
-                    ? null
-                    : () => unawaited(
-                        _openSendOptions(
-                          canSendSilently: canSendSilently,
-                          canSchedule: profileCanSchedule,
-                        ),
-                      ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    final sendButton = _composerSendButton(
+      strings,
+      canSendSilently: canSendSilently,
+      canSchedule: profileCanSchedule && _pendingSticker == null,
     );
     final draftActions = ChatComposerDraftActions(
       changes: Listenable.merge([_composer, _mediaComposerController.changes]),
       hasContent: () =>
+          _pendingSticker != null ||
           _sending ||
           _composer.text.trim().isNotEmpty ||
           _mediaComposerController.hasPreparedAttachment,
@@ -1180,6 +1148,12 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
         ),
         composer: [
           ChatTypingBanner(names: typingNames),
+          if (_pendingSticker case final Uint8List sticker when !readOnly)
+            _stickerPreview(
+              sticker,
+              captionSupported:
+                  attachmentDependencies?.valueOrNull?.profile.caption == true,
+            ),
           _ChatComposer(
             replyTo: _replyTo,
             onCancelReply: _cancelComposerReply,
@@ -1189,7 +1163,9 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
             // Focus a new thread on desktop. On a phone, leave the keyboard closed.
             autofocus: widget.threadId != null && context.sendsOnEnter,
             sending: _sending,
-            hasAttachment: () => _mediaComposerController.hasPreparedAttachment,
+            hasAttachment: () =>
+                _pendingSticker != null ||
+                _mediaComposerController.hasPreparedAttachment,
             media: _mediaComposerController,
             roomKey: _key,
             onSubmit: _send,

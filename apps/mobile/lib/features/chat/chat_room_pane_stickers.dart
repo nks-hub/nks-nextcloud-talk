@@ -15,6 +15,13 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
       return;
     }
     final strings = AppLocalizations.of(context);
+    yield* placedStickerDetailsAction(
+      context,
+      ref,
+      widget.account,
+      _key.roomToken,
+      message.messageId,
+    );
     final image = parsed == null
         ? null
         : sharedPhotosInMessage(widget.account, parsed).singleOrNull;
@@ -39,7 +46,12 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
         );
       }
     }
-    if (!canReply ||
+    final canAttachInThread =
+        _currentThreadContext != null &&
+        !_isReadOnlyNow() &&
+        ref.read(chatMessageActionsProfileProvider(_key)).valueOrNull?.reply ==
+            true;
+    if ((!canReply && !canAttachInThread) ||
         ref
                 .read(stickerPlacementSupportProvider(widget.account.id))
                 .valueOrNull !=
@@ -78,6 +90,17 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
   Future<void> _createStickerFromGallery() async {
     final room = _key, generation = _textSendGeneration;
     try {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final picked = await pickStickerPhotoOnIos();
+        if (picked != null && _sameStickerRoom(room, generation)) {
+          await _editAndSaveSticker(
+            picked.photo,
+            isSticker: false,
+            motion: picked.motion,
+          );
+        }
+        return;
+      }
       final selection = await const PlatformAttachmentSelectionBackend()
           .selectImage(AttachmentPickerSource.gallery);
       if (selection == null || !_sameStickerRoom(room, generation)) return;
@@ -150,9 +173,15 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
   Future<void> _editAndSaveSticker(
     Uint8List bytes, {
     required bool isSticker,
+    Future<Uint8List?>? motion,
   }) async {
     final room = _key, generation = _textSendGeneration;
-    final result = await editSticker(context, bytes, isSticker: isSticker);
+    final result = await editSticker(
+      context,
+      bytes,
+      isSticker: isSticker,
+      motion: motion,
+    );
     if (result != null && _sameStickerRoom(room, generation)) {
       await _storeSticker(result);
     }
@@ -181,14 +210,14 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
     final room = _key, generation = _textSendGeneration;
     final strings = AppLocalizations.of(context);
     final library = ref.read(stickerLibraryProvider);
-    final preview = ref
+    final targetSize = ref
         .read(
           stickerPlacementsProvider((
             accountId: room.accountId,
             roomToken: room.roomToken,
           )),
         )
-        .preview(target.messageId);
+        .targetSize(target.messageId);
     final sticker = await showDialog<Uint8List>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -196,9 +225,10 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
         content: SizedBox(
           width: 370,
           height: 270,
-          child: StickerLibraryPanel(
+          child: StickerPackPicker(
             account: AccountId.parse(room.accountId),
             library: library,
+            sync: ref.read(stickerLibrarySyncProvider),
             onSelected: (bytes) => Navigator.of(ctx).pop(bytes),
             onCreate: _createStickerFromGallery,
           ),
@@ -214,99 +244,54 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
     if (!mounted || sticker == null || !_sameStickerRoom(room, generation)) {
       return;
     }
-    final snapshot = await preview;
-    if (!mounted || !_sameStickerRoom(room, generation)) return;
-    final position = await chooseStickerPosition(
-      context,
-      preview: snapshot,
-      target: target.displayText,
-      bytes: sticker,
-    );
-    if (position != null && _sameStickerRoom(room, generation)) {
-      await _uploadSticker(
-        sticker,
-        target: target.messageId,
-        position: position,
-      );
+    if (ref.read(stickerPlacementSupportProvider(room.accountId)).valueOrNull !=
+        true) {
+      _showLocationSnackBar(strings.stickerPlacementFailed);
+      return;
     }
+    await _uploadSticker(
+      sticker,
+      target: target.messageId,
+      position: StickerPosition.forTarget(targetSize).change(x: .86, y: .14),
+    );
   }
 
-  Future<void> _sendSticker(Uint8List bytes) => _uploadSticker(bytes);
-
-  Future<void> _uploadSticker(
-    Uint8List bytes, {
-    int? target,
-    StickerPosition? position,
-  }) async {
-    if (_stickerSubmitting || _isReadOnlyNow()) return;
-    final room = _key,
-        generation = _textSendGeneration,
-        thread = _currentThreadContext;
-    if (room.threadId != null && thread == null) return;
-    final composerReply = target == null ? _replyTo : null;
-    final reply = target ?? composerReply?.messageId ?? thread?.replyTo;
-    final metadata = AttachmentMetadata(
-      kind: AttachmentMessageKind.file,
-      replyTo: reply,
-      threadId: reply == null ? thread?.networkThreadId : null,
-      silent: _silentSend,
+  StickerDropHandler _stickerDropHandler(
+    ChatRoomProviderKey room,
+    int generation,
+  ) {
+    bool enabled() =>
+        mounted &&
+        _sameStickerRoom(room, generation) &&
+        _emojiPickerOpen &&
+        !_stickerSubmitting &&
+        !_sending &&
+        !_isReadOnlyNow() &&
+        (room.threadId == null || _currentThreadContext != null) &&
+        ref.read(chatMessageActionsProfileProvider(room)).valueOrNull?.reply ==
+            true &&
+        ref.read(stickerPlacementSupportProvider(room.accountId)).valueOrNull ==
+            true;
+    return (
+      accepts: (target) =>
+          enabled() &&
+          identical(target.findAncestorStateOfType<_ChatRoomPaneState>(), this),
+      place: (read, target, position) async {
+        if (!enabled()) return;
+        try {
+          final bytes = await read();
+          if (enabled()) {
+            await _uploadSticker(bytes, target: target, position: position);
+          }
+        } catch (_) {
+          if (mounted && _sameStickerRoom(room, generation)) {
+            _showLocationSnackBar(
+              AppLocalizations.of(context).stickerSendFailed,
+            );
+          }
+        }
+      },
     );
-    final strings = AppLocalizations.of(context);
-    _stickerSubmitting = true;
-    if (_emojiPickerOpen) _closeEmojiPicker();
-    try {
-      final deps = await ref.read(
-        chatAttachmentDependenciesProvider(room).future,
-      );
-      if (!_sameStickerRoom(room, generation) || _isReadOnlyNow()) return;
-      final source = await deps.source.copyFromStream(
-        stream: Stream.value(bytes),
-        mimeType: 'image/png',
-        displayName: 'owntalk-sticker-${const Uuid().v4()}.png',
-        expectedByteLength: bytes.length,
-      );
-      try {
-        if (!_sameStickerRoom(room, generation) || _isReadOnlyNow()) {
-          await deps.source.discard(source.handle);
-          return;
-        }
-        final request = await deps.resolver.resolve(
-          accountId: AccountId.parse(room.accountId),
-          roomToken: ConversationToken.parse(
-            room.roomToken,
-            path: r'$.roomToken',
-          ),
-          source: source,
-          metadata: metadata,
-        );
-        if (!_sameStickerRoom(room, generation) || _isReadOnlyNow()) {
-          await deps.source.discard(source.handle);
-          return;
-        }
-        if (position != null && target != null) {
-          await ref
-              .read(stickerPlacementDeliveryProvider)
-              .enqueue(deps.service, request, position);
-        } else {
-          await deps.service.enqueue(request);
-        }
-      } catch (_) {
-        await deps.source.discard(source.handle);
-        rethrow;
-      }
-      if (mounted && _sameStickerRoom(room, generation)) {
-        if (composerReply != null && identical(_replyTo, composerReply)) {
-          _cancelComposerReply();
-        }
-        _nudgeLiveSync();
-      }
-    } catch (_) {
-      if (mounted && _sameStickerRoom(room, generation)) {
-        _showLocationSnackBar(strings.stickerSendFailed);
-      }
-    } finally {
-      _stickerSubmitting = false;
-    }
   }
 
   void _refreshStickers() {
@@ -370,12 +355,12 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
           _isReadOnlyNow()) {
         return;
       }
-      await service.featureRequest(
-        accountId: room.accountId,
-        feature: stickerPlacementFeature,
-        path: ['room', room.roomToken, 'sticker', '${source.messageId}'],
-        method: 'PUT',
-        values: {'targetId': parent.messageId, ...pos.toJson()},
+      await writeStickerPlacement(
+        service,
+        room: (accountId: room.accountId, roomToken: room.roomToken),
+        messageId: source.messageId,
+        targetId: parent.messageId,
+        position: pos,
       );
       if (mounted && _sameStickerRoom(room, generation)) _refreshStickers();
     } catch (_) {
@@ -390,15 +375,12 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
         generation = _textSendGeneration,
         strings = AppLocalizations.of(context);
     try {
-      await ref
-          .read(ownTalkExtensionsServiceProvider)
-          .featureRequest(
-            accountId: room.accountId,
-            feature: stickerPlacementFeature,
-            path: ['room', room.roomToken, 'sticker', '$source'],
-            method: 'DELETE',
-            query: {'targetId': '$target'},
-          );
+      await writeStickerPlacement(
+        ref.read(ownTalkExtensionsServiceProvider),
+        room: (accountId: room.accountId, roomToken: room.roomToken),
+        messageId: source,
+        targetId: target,
+      );
       if (mounted && _sameStickerRoom(room, generation)) _refreshStickers();
     } catch (_) {
       if (mounted && _sameStickerRoom(room, generation)) {

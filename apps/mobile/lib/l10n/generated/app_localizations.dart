@@ -626,6 +626,114 @@ abstract class AppLocalizations {
   /// **'Brush out'**
   String get stickerRemoveMask;
 
+  /// No description provided for @stickerMotionLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Live'**
+  String get stickerMotionLive;
+
+  /// No description provided for @stickerMotionStill.
+  ///
+  /// In en, this message translates to:
+  /// **'Still photo'**
+  String get stickerMotionStill;
+
+  /// No description provided for @stickerMotionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Motion is unavailable for this photo. You can still use the photo.'**
+  String get stickerMotionUnavailable;
+
+  /// No description provided for @stickerPickerDragHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to add to your message. Drag onto a bubble to attach.'**
+  String get stickerPickerDragHint;
+
+  /// No description provided for @stickerSyncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not sync your stickers'**
+  String get stickerSyncFailed;
+
+  /// No description provided for @stickerEffectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Effect'**
+  String get stickerEffectTitle;
+
+  /// No description provided for @stickerEffectOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get stickerEffectOriginal;
+
+  /// No description provided for @stickerEffectComic.
+  ///
+  /// In en, this message translates to:
+  /// **'Comic'**
+  String get stickerEffectComic;
+
+  /// No description provided for @stickerEffectPuffy.
+  ///
+  /// In en, this message translates to:
+  /// **'Puffy'**
+  String get stickerEffectPuffy;
+
+  /// No description provided for @stickerEffectShiny.
+  ///
+  /// In en, this message translates to:
+  /// **'Shiny'**
+  String get stickerEffectShiny;
+
+  /// No description provided for @stickerDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Sticker details'**
+  String get stickerDetails;
+
+  /// No description provided for @stickerHideOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide on this device'**
+  String get stickerHideOnDevice;
+
+  /// No description provided for @stickerShowHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Show hidden stickers'**
+  String get stickerShowHidden;
+
+  /// No description provided for @stickerDetailsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Sender details unavailable'**
+  String get stickerDetailsUnavailable;
+
+  /// No description provided for @stickerRemoveFromMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove sticker from message'**
+  String get stickerRemoveFromMessage;
+
+  /// No description provided for @stickerMyPack.
+  ///
+  /// In en, this message translates to:
+  /// **'My stickers'**
+  String get stickerMyPack;
+
+  /// No description provided for @stickerComposePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected sticker'**
+  String get stickerComposePreview;
+
+  /// No description provided for @stickerCaptionUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Your text will stay in the composer. This server sends stickers without a caption.'**
+  String get stickerCaptionUnsupported;
+
   /// No description provided for @stickerOutline.
   ///
   /// In en, this message translates to:

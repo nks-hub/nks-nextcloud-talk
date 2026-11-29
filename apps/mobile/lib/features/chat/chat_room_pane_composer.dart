@@ -386,6 +386,10 @@ extension _ChatRoomPaneComposer on _ChatRoomPaneState {
     if (_sending || _isReadOnlyNow()) {
       return;
     }
+    if (_pendingSticker case final Uint8List sticker) {
+      await _uploadSticker(sticker);
+      return;
+    }
     // A file waiting in the composer goes out on this tap, with the field's
     // text as its caption; the caption is cleared once admission took it.
     if (_mediaComposerController.hasPreparedAttachment) {
@@ -427,7 +431,8 @@ extension _ChatRoomPaneComposer on _ChatRoomPaneState {
   /// [sizeStep] is the enlargement picked by holding the button; null is the
   /// ordinary size.
   Future<void> _sendQuickEmoji(String emoji, {int? sizeStep}) async {
-    if (_mediaComposerController.hasPreparedAttachment ||
+    if (_pendingSticker != null ||
+        _mediaComposerController.hasPreparedAttachment ||
         _composer.text.trim().isNotEmpty) {
       await _send();
       return;

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,12 +15,19 @@ import '../../../data/app_database.dart';
 import '../../../data/chat_media_repository.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../owntalk_extensions/owntalk_extensions_service.dart';
+import '../chat_context_menu.dart';
 import 'sticker_attachment.dart';
+import 'sticker_image.dart';
+import 'sticker_drag.dart';
+import 'sticker_library.dart';
 import 'sticker_placement.dart';
 import 'sticker_placement_delivery.dart';
 
 export 'sticker_attachment.dart' show isStickerFile;
 export 'sticker_placement.dart';
+
+part 'sticker_details.dart';
+part 'placed_sticker_handle.dart';
 
 typedef StickerRoom = ({String accountId, String roomToken});
 typedef PlacedSticker = ({
@@ -26,6 +35,7 @@ typedef PlacedSticker = ({
   int fileId,
   String filePath,
   int targetId,
+  bool canEdit,
   StickerPosition position,
 });
 
@@ -85,6 +95,11 @@ class RoomStickerPlacements extends ChangeNotifier {
     return _capturePreview(target);
   }
 
+  Size? targetSize(int id) {
+    final box = _previews[id]?.lastOrNull?.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize ? box.size : null;
+  }
+
   Future<StickerTargetPreview?> _capturePreview(int target) async {
     final key = _previews[target]?.lastOrNull;
     final box = key?.currentContext?.findRenderObject();
@@ -120,6 +135,24 @@ class RoomStickerPlacements extends ChangeNotifier {
   bool _running = false, _disposed = false, _changed = false;
 
   List<PlacedSticker> forTarget(int id) => _items[id] ?? const [];
+
+  void moved(PlacedSticker item, StickerPosition position) {
+    if (_disposed) return;
+    final items = _items[item.targetId];
+    final index = items?.indexOf(item) ?? -1;
+    if (index >= 0) {
+      items![index] = (
+        messageId: item.messageId,
+        fileId: item.fileId,
+        filePath: item.filePath,
+        targetId: item.targetId,
+        canEdit: item.canEdit,
+        position: position,
+      );
+      notifyListeners();
+    }
+    refresh();
+  }
 
   void add(int id) {
     _targets.update(id, (count) => count + 1, ifAbsent: () => 1);
@@ -189,6 +222,7 @@ class RoomStickerPlacements extends ChangeNotifier {
             fileId: file,
             filePath: path,
             targetId: target,
+            canEdit: row['canEdit'] == true,
             position: pos,
           ));
         }
@@ -248,17 +282,21 @@ class StickerBubbleSurface extends ConsumerWidget {
     final data = ref.watch(
       stickerPlacementsProvider((accountId: account.id, roomToken: room)),
     );
-    return _TargetView(
-      key: ObjectKey(data),
-      data: data,
-      active:
-          TickerMode.valuesOf(context).enabled &&
-          ModalRoute.isCurrentOf(context) != false &&
-          ref.watch(windowActiveProvider),
-      account: account,
-      id: target,
-      overlayRestoreButton: overlayRestoreButton,
-      child: child,
+    return StickerDropTarget(
+      target: target,
+      child: _TargetView(
+        key: ObjectKey(data),
+        data: data,
+        active:
+            TickerMode.valuesOf(context).enabled &&
+            ModalRoute.isCurrentOf(context) != false &&
+            ref.watch(windowActiveProvider),
+        account: account,
+        id: target,
+        room: room,
+        overlayRestoreButton: overlayRestoreButton,
+        child: child,
+      ),
     );
   }
 }
@@ -269,6 +307,7 @@ class _TargetView extends StatefulWidget {
     required this.data,
     required this.active,
     required this.account,
+    required this.room,
     required this.id,
     required this.overlayRestoreButton,
     required this.child,
@@ -276,6 +315,7 @@ class _TargetView extends StatefulWidget {
   final RoomStickerPlacements data;
   final bool active;
   final StoredAccount account;
+  final String room;
   final int id;
   final bool overlayRestoreButton;
   final Widget child;
@@ -326,73 +366,99 @@ class _TargetState extends State<_TargetView> {
     builder: (context, child) {
       final items = widget.data.forTarget(widget.id);
       if (items.isEmpty) return child!;
-      final label = AppLocalizations.of(context).stickerReveal;
-      if (hidden) {
-        if (widget.overlayRestoreButton) {
-          return Stack(
-            fit: StackFit.passthrough,
-            children: [
-              child!,
-              PositionedDirectional(
-                top: 0,
-                end: 0,
-                child: IconButton.filledTonal(
-                  tooltip: AppLocalizations.of(context).stickerShowAgain,
-                  onPressed: () => setState(() => hidden = false),
-                  icon: const Icon(Icons.layers_outlined),
-                ),
-              ),
-            ],
-          );
-        }
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            child!,
-            TextButton.icon(
-              onPressed: () => setState(() => hidden = false),
-              icon: const Icon(Icons.layers_outlined, size: 16),
-              label: Text(AppLocalizations.of(context).stickerShowAgain),
-            ),
-          ],
-        );
-      }
-      return Stack(
-        fit: widget.overlayRestoreButton
-            ? StackFit.passthrough
-            : StackFit.loose,
-        children: [
-          child!,
-          Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, box) => Stack(
+      final room = (accountId: widget.account.id, roomToken: widget.room);
+      final placements = widget.data;
+      return Consumer(
+        builder: (context, ref, _) {
+          final muted =
+              ref.watch(_hiddenStickerIds(room)).valueOrNull ?? const <int>{};
+          final visible = items
+              .where((item) => !muted.contains(item.messageId))
+              .toList();
+          if (visible.isEmpty) return child!;
+          if (hidden) {
+            if (widget.overlayRestoreButton) {
+              return Stack(
+                fit: StackFit.passthrough,
                 children: [
-                  for (final item in items)
-                    StickerOnSurface(
-                      key: ValueKey(
-                        'sticker-overlay-${widget.id}-${item.messageId}',
-                      ),
-                      position: item.position,
-                      size: box.biggest,
-                      child: Semantics(
-                        button: true,
-                        label: label,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(() => hidden = true),
+                  child!,
+                  PositionedDirectional(
+                    top: 0,
+                    end: 0,
+                    child: IconButton.filledTonal(
+                      tooltip: AppLocalizations.of(context).stickerShowAgain,
+                      onPressed: () => setState(() => hidden = false),
+                      icon: const Icon(Icons.layers_outlined),
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                child!,
+                TextButton.icon(
+                  onPressed: () => setState(() => hidden = false),
+                  icon: const Icon(Icons.layers_outlined, size: 16),
+                  label: Text(AppLocalizations.of(context).stickerShowAgain),
+                ),
+              ],
+            );
+          }
+          return Stack(
+            fit: widget.overlayRestoreButton
+                ? StackFit.passthrough
+                : StackFit.loose,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onDoubleTap: () => setState(() => hidden = true),
+                child: child!,
+              ),
+              Positioned.fill(
+                child: LayoutBuilder(
+                  builder: (context, box) => Stack(
+                    children: [
+                      for (final item in visible)
+                        _PlacedStickerHandle(
+                          key: ValueKey(
+                            'sticker-overlay-${widget.id}-${item.messageId}',
+                          ),
+                          item: item,
+                          size: box.biggest,
+                          onReveal: () => setState(() => hidden = true),
+                          onDetails: () => _showStickerDetails(
+                            context,
+                            widget.account,
+                            room,
+                            widget.id,
+                            widget.data,
+                            selected: item.messageId,
+                          ),
+                          onMove: (position) async {
+                            await writeStickerPlacement(
+                              ref.read(ownTalkExtensionsServiceProvider),
+                              room: room,
+                              messageId: item.messageId,
+                              targetId: item.targetId,
+                              position: position,
+                            );
+                            placements.moved(item, position);
+                          },
                           child: _StickerImage(
                             account: widget.account,
                             path: item.filePath,
                           ),
                         ),
-                      ),
-                    ),
-                ],
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       );
     },
   );
@@ -415,7 +481,7 @@ class _StickerImage extends ConsumerWidget {
     return ref
         .watch(provider)
         .when(
-          data: (bytes) => Image.memory(
+          data: (bytes) => StickerImage.memory(
             bytes,
             fit: BoxFit.contain,
             excludeFromSemantics: true,
