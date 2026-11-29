@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart' show compute, listEquals;
 import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
@@ -16,6 +16,8 @@ import 'sticker_png.dart';
 
 export 'sticker_editor_photo.dart'
     show StickerPhotoSelection, pickStickerPhotoOnIos;
+
+part 'sticker_editor_controls.dart';
 
 Future<Uint8List?> editSticker(
   BuildContext context,
@@ -78,7 +80,8 @@ class _StickerEditorState extends State<_StickerEditor> {
     _ => StickerFinish.none,
   };
   bool _busy = false, _rendering = false, _failed = false;
-  bool _preview = false;
+  bool _preview = false, _effects = false;
+  bool _detecting = false, _autoMiss = false, _attempted = false;
   int _revision = 0;
   int _interactions = 0;
   Uint8List? _animation, _styledAnimation;
@@ -138,6 +141,8 @@ class _StickerEditorState extends State<_StickerEditor> {
   @override
   void initState() {
     super.initState();
+    _effects = widget.isSticker || widget.motion != null;
+    _preview = _effects;
     _tool = widget.isSticker ? _Tool.add : _Tool.select;
     _captionFocus.addListener(_showCaptionPreview);
     if (widget.motion case final future?) {
@@ -161,9 +166,15 @@ class _StickerEditorState extends State<_StickerEditor> {
       _animation = _styledAnimation = bytes;
       if (bytes == null) {
         _motionFailed = true;
-        _live = false;
+        if (_live) {
+          _live = false;
+          _effects = _preview = false;
+        }
       }
     });
+    if (bytes == null && _source != null && !_attempted && !widget.isSticker) {
+      unawaited(_autoCutout(initial: true));
+    }
     if (bytes != null && _live) _updateMotionStyle();
   }
 
@@ -206,19 +217,117 @@ class _StickerEditorState extends State<_StickerEditor> {
       setState(() => _source = source);
       if (widget.isSticker) {
         await _refresh();
-      } else {
-        final interaction = _interactions;
-        final suggested =
-            await liftStickerSubject(source.mask) ??
-            await compute(simpleStickerSubject, source.mask);
-        if (mounted && interaction == _interactions && suggested != null) {
-          source.mask.coverage = suggested;
-          setState(() => _preview = true);
-          await _refresh();
-        }
+      } else if (!_live && !_attempted) {
+        await _autoCutout(initial: true);
       }
     } on Object {
       if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _autoCutout({bool initial = false}) async {
+    final source = _source;
+    if (source == null || _busy || _detecting || _pointer != null) return;
+    final request = ++_interactions;
+    setState(() {
+      _attempted = _detecting = true;
+      _autoMiss = false;
+    });
+    Uint8List? proposed;
+    try {
+      proposed = await liftStickerSubject(source.mask);
+    } on Object {
+      // A detector may be unavailable. The photo remains editable.
+    }
+    if (!mounted || request != _interactions) return;
+    final selection = proposed;
+    if (selection == null ||
+        selection.length != source.mask.coverage.length ||
+        !selection.any((a) => a != 0)) {
+      setState(() {
+        _detecting = false;
+        _autoMiss = true;
+        _tool = _Tool.select;
+        _preview = false;
+      });
+      return;
+    }
+    setState(() {
+      _detecting = false;
+      if (!initial && !listEquals(source.mask.coverage, selection)) _remember();
+      source.mask.coverage = selection;
+      _preview = true;
+    });
+    await _refresh();
+  }
+
+  void _switchStep(bool effects) {
+    if (_effects == effects || (effects && !_canFinish)) return;
+    _captionFocus.unfocus();
+    setState(() {
+      ++_interactions;
+      _detecting = false;
+      _effects = effects;
+      _preview = effects;
+      if (!effects && _live) _live = false;
+    });
+    _updateMotionStyle();
+    if (!effects && !widget.isSticker && !_attempted) {
+      unawaited(_autoCutout(initial: true));
+    }
+  }
+
+  void _switchMotion(bool live) {
+    if (_live == live) return;
+    _captionFocus.unfocus();
+    setState(() {
+      ++_interactions;
+      if (_detecting) _attempted = false;
+      _detecting = false;
+      _live = _effects = _preview = live;
+    });
+    _updateMotionStyle();
+    if (!live && !widget.isSticker && !_attempted) {
+      unawaited(_autoCutout(initial: true));
+    }
+  }
+
+  bool get _canFinish =>
+      !_busy &&
+      !_detecting &&
+      _pointer == null &&
+      (_live
+          ? _styledAnimation != null && !_stylingMotion && !_styleFailed
+          : !_rendering && _layer?.bounds.isEmpty == false);
+
+  void _setTool(_Tool tool) {
+    _captionFocus.unfocus();
+    setState(() {
+      ++_interactions;
+      _detecting = false;
+      _tool = tool;
+      _preview = false;
+    });
+  }
+
+  void _setEffect(StickerEffect effect) {
+    _captionFocus.unfocus();
+    setState(() {
+      _effect = effect;
+      _preview = true;
+    });
+    if (_live) {
+      _updateMotionStyle();
+    } else {
+      unawaited(_refresh());
+    }
+  }
+
+  void _captionChanged() {
+    if (_live) {
+      _updateMotionStyle();
+    } else {
+      setState(() {});
     }
   }
 
@@ -283,9 +392,10 @@ class _StickerEditorState extends State<_StickerEditor> {
           ));
       if (!mounted) return;
       mask.coverage = result;
+      if (result.any((alpha) => alpha != 0)) setState(() => _autoMiss = false);
       await _refresh();
     } on Object {
-      if (mounted) setState(() => _failed = true);
+      if (mounted) setState(() => _autoMiss = true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -303,6 +413,7 @@ class _StickerEditorState extends State<_StickerEditor> {
       _tool == _Tool.add,
     );
     _last = point;
+    if (_autoMiss) setState(() => _autoMiss = false);
     unawaited(_refresh());
   }
 
@@ -433,6 +544,7 @@ class _StickerEditorState extends State<_StickerEditor> {
                 }
                 FocusManager.instance.primaryFocus?.unfocus();
                 _interactions++;
+                if (_detecting) setState(() => _detecting = false);
                 _pointer = e.pointer;
                 if (_tool == _Tool.select) {
                   _selectionOrigin = e.localPosition;
@@ -501,177 +613,38 @@ class _StickerEditorState extends State<_StickerEditor> {
     );
   }
 
-  Widget _tools(AppLocalizations strings) {
-    final choices = [
-      (_Tool.select, Icons.touch_app_outlined, strings.stickerSelectObject),
-      (_Tool.add, Icons.brush_outlined, strings.stickerAddMask),
-      (_Tool.remove, Icons.auto_fix_normal, strings.stickerRemoveMask),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (_loadingMotion || _animation != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: SegmentedButton<bool>(
-                segments: [
-                  ButtonSegment(
-                    value: true,
-                    icon: const Icon(Icons.motion_photos_on_outlined),
-                    label: Text(strings.stickerMotionLive),
-                  ),
-                  ButtonSegment(
-                    value: false,
-                    icon: const Icon(Icons.photo_outlined),
-                    label: Text(strings.stickerMotionStill),
-                  ),
-                ],
-                selected: {_live},
-                onSelectionChanged: (values) {
-                  _captionFocus.unfocus();
-                  setState(() => _live = values.single);
-                  _updateMotionStyle();
-                  if (!_live && _source != null) unawaited(_refresh());
-                },
-              ),
-            ),
-          if (_motionFailed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(strings.stickerMotionUnavailable),
-            ),
-          if (!_live) ...[
-            if (!widget.isSticker && !_preview)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  strings.stickerSelectHint,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            Wrap(
-              spacing: 5,
-              runSpacing: 2,
-              children: [
-                for (final (mode, icon, label) in choices)
-                  ChoiceChip(
-                    label: Text(label),
-                    avatar: Icon(icon, size: 17),
-                    selected: mode == _tool,
-                    showCheckmark: false,
-                    onSelected: _busy
-                        ? null
-                        : (_) {
-                            _captionFocus.unfocus();
-                            _interactions++;
-                            setState(() {
-                              _tool = mode;
-                              _preview = false;
-                            });
-                          },
-                  ),
-              ],
-            ),
-          ],
-          Semantics(
-            label: strings.stickerEffectTitle,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final effect in StickerEffect.values)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 5),
-                        child: ChoiceChip(
-                          label: Text(switch (effect) {
-                            StickerEffect.original =>
-                              strings.stickerEffectOriginal,
-                            StickerEffect.outline => strings.stickerOutline,
-                            StickerEffect.comic => strings.stickerEffectComic,
-                            StickerEffect.puffy => strings.stickerEffectPuffy,
-                            StickerEffect.shiny => strings.stickerEffectShiny,
-                          }),
-                          selected: _effect == effect,
-                          onSelected:
-                              _busy ||
-                                  (_live
-                                      ? _animation == null
-                                      : _layer?.bounds.isEmpty != false)
-                              ? null
-                              : (_) {
-                                  _captionFocus.unfocus();
-                                  setState(() {
-                                    _effect = effect;
-                                    _preview = true;
-                                  });
-                                  if (_live) {
-                                    _updateMotionStyle();
-                                  } else {
-                                    unawaited(_refresh());
-                                  }
-                                },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          TextField(
-            controller: _caption,
-            focusNode: _captionFocus,
-            maxLength: 64,
-            enabled: !_busy,
-            textInputAction: TextInputAction.done,
-            onChanged: (_) {
-              if (_live) {
-                _updateMotionStyle();
-              } else {
-                setState(() {});
-              }
-            },
-            decoration: InputDecoration(
-              labelText: strings.stickerCaption,
-              border: const OutlineInputBorder(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(strings.stickerEditorTitle),
+        titleSpacing: 0,
+        title: _source == null || _failed
+            ? Text(strings.stickerEditorTitle)
+            : _stepSelector(strings),
         actions: [
-          IconButton(
-            tooltip: strings.stickerEditorPreview,
-            isSelected: _preview,
-            icon: const Icon(Icons.visibility_outlined),
-            selectedIcon: const Icon(Icons.visibility),
-            onPressed: _live || _busy || _layer?.bounds.isEmpty != false
-                ? null
-                : () {
-                    _captionFocus.unfocus();
-                    setState(() => _preview = !_preview);
-                  },
-          ),
-          IconButton(
-            tooltip: strings.stickerUndo,
-            icon: const Icon(Icons.undo),
-            onPressed:
-                !_live && !_busy && _pointer == null && _history.isNotEmpty
-                ? _undo
-                : null,
-          ),
+          if (!_effects && _source != null) ...[
+            IconButton(
+              tooltip: strings.stickerEditorPreview,
+              isSelected: _preview,
+              icon: const Icon(Icons.visibility_outlined),
+              selectedIcon: const Icon(Icons.visibility),
+              onPressed: _busy || _detecting || _layer?.bounds.isEmpty != false
+                  ? null
+                  : () => setState(() => _preview = !_preview),
+            ),
+            IconButton(
+              tooltip: strings.stickerUndo,
+              icon: const Icon(Icons.undo),
+              onPressed:
+                  !_busy &&
+                      !_detecting &&
+                      _pointer == null &&
+                      _history.isNotEmpty
+                  ? _undo
+                  : null,
+            ),
+          ],
         ],
       ),
       body: SafeArea(
@@ -679,64 +652,7 @@ class _StickerEditorState extends State<_StickerEditor> {
             ? Center(child: Text(strings.stickerImageError))
             : _source == null
             ? const Center(child: CircularProgressIndicator())
-            : Column(
-                children: [
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (_, size) {
-                        if (size.maxWidth >= 620 &&
-                            size.maxWidth > size.maxHeight * 1.3) {
-                          return Row(
-                            children: [
-                              Expanded(child: _canvas(strings)),
-                              SizedBox(
-                                width: math.min(300.0, size.maxWidth * .42),
-                                child: SingleChildScrollView(
-                                  child: _tools(strings),
-                                ),
-                              ),
-                            ],
-                          );
-                        }
-                        return Column(
-                          children: [
-                            Expanded(child: _canvas(strings)),
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: size.maxHeight * .57,
-                              ),
-                              child: SingleChildScrollView(
-                                child: _tools(strings),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _live
-                            ? (_styledAnimation == null ||
-                                      _stylingMotion ||
-                                      _styleFailed
-                                  ? null
-                                  : _finish)
-                            : !_busy &&
-                                  !_rendering &&
-                                  _pointer == null &&
-                                  _layer?.bounds.isEmpty == false
-                            ? _finish
-                            : null,
-                        child: Text(strings.stickerUseSelection),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            : _editorBody(strings),
       ),
     );
   }
