@@ -318,7 +318,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stickerSelectHint =>
-      'Tap an object. Use the brushes to refine your selection.';
+      'Tap an object or drag a box around it. Use the brushes to adjust the selection.';
 
   @override
   String get stickerImageError => 'This image could not be opened.';

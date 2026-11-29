@@ -99,7 +99,7 @@
   "stickerRemoveMask": "Brush out",
   "stickerOutline": "White outline",
   "stickerCaption": "Caption",
-  "stickerSelectHint": "Tap an object. Use the brushes to refine your selection.",
+  "stickerSelectHint": "Tap an object or drag a box around it. Use the brushes to adjust the selection.",
   "stickerImageError": "This image could not be opened.",
   "stickerUseSelection": "Use sticker",
   "stickerUndo": "Undo",

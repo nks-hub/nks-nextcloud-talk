@@ -641,7 +641,7 @@ abstract class AppLocalizations {
   /// No description provided for @stickerSelectHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap an object. Use the brushes to refine your selection.'**
+  /// **'Tap an object or drag a box around it. Use the brushes to adjust the selection.'**
   String get stickerSelectHint;
 
   /// No description provided for @stickerImageError.

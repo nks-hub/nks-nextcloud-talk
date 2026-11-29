@@ -321,7 +321,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get stickerSelectHint =>
-      'Klepni na objekt. Výběr můžeš opravit štětcem.';
+      'Klepni na objekt, nebo kolem něj tahem nakresli rámeček. Výběr můžeš opravit štětcem.';
 
   @override
   String get stickerImageError => 'Obrázek se nepodařilo otevřít.';

@@ -99,7 +99,7 @@
   "stickerRemoveMask": "Odebrat štětcem",
   "stickerOutline": "Bílý obrys",
   "stickerCaption": "Popisek",
-  "stickerSelectHint": "Klepni na objekt. Výběr můžeš opravit štětcem.",
+  "stickerSelectHint": "Klepni na objekt, nebo kolem něj tahem nakresli rámeček. Výběr můžeš opravit štětcem.",
   "stickerImageError": "Obrázek se nepodařilo otevřít.",
   "stickerUseSelection": "Použít nálepku",
   "stickerUndo": "Zpět o krok",
