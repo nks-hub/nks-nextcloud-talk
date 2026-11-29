@@ -5,8 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:talk_protocol/talk_protocol.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import 'sticker_drag.dart';
 import 'sticker_library.dart';
 
+export 'sticker_drag.dart'
+    show StickerDragBackdrop, StickerDragSource, StickerDropHandler;
 export 'sticker_library.dart';
 
 typedef StickerSelection = FutureOr<void> Function(Uint8List bytes);
@@ -22,6 +25,7 @@ final class StickerLibraryPanel extends StatefulWidget {
     this.selectionHint,
     this.onCreate,
     this.onVariant,
+    this.onDrop,
   });
 
   final AccountId account;
@@ -30,6 +34,7 @@ final class StickerLibraryPanel extends StatefulWidget {
   final String? selectionHint;
   final FutureOr<void> Function()? onCreate;
   final StickerSelection? onVariant;
+  final StickerDropHandler? onDrop;
 
   @override
   State<StickerLibraryPanel> createState() => _StickerLibraryPanelState();
@@ -208,6 +213,7 @@ final class _StickerLibraryPanelState extends State<StickerLibraryPanel> {
                       onSelect: _busy || select == null
                           ? null
                           : () => _run(() => _select(entry, select)),
+                      onDrop: _busy || select == null ? null : widget.onDrop,
                       onVariant: _busy || variant == null
                           ? null
                           : () => _run(() => _select(entry, variant)),
@@ -243,6 +249,7 @@ final class _StickerTile extends StatelessWidget {
     required this.entry,
     required this.label,
     required this.onSelect,
+    required this.onDrop,
     required this.onVariant,
     required this.onRemove,
   });
@@ -250,6 +257,7 @@ final class _StickerTile extends StatelessWidget {
   final LibrarySticker entry;
   final String label;
   final VoidCallback? onSelect;
+  final StickerDropHandler? onDrop;
   final VoidCallback? onVariant;
   final VoidCallback? onRemove;
 
@@ -274,41 +282,56 @@ final class _StickerTile extends StatelessWidget {
             child: Text(strings.remove),
           ),
         ],
-        builder: (context, menu, _) => Stack(
-          fit: StackFit.expand,
-          children: [
-            Semantics(
-              button: true,
-              label: label,
-              child: InkWell(
-                onTap: onSelect,
-                onLongPress: onRemove == null ? null : menu.open,
-                onSecondaryTap: onRemove == null ? null : menu.open,
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: _preview(entry),
-                ),
+        builder: (context, menu, _) {
+          final tile = Semantics(
+            button: true,
+            label: label,
+            child: InkWell(
+              onTap: onSelect,
+              onLongPress: onRemove == null || onDrop != null
+                  ? null
+                  : menu.open,
+              onSecondaryTap: onRemove == null ? null : menu.open,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: _preview(entry),
               ),
             ),
-            if (onRemove != null)
-              PositionedDirectional(
-                top: 0,
-                end: 0,
-                child: IconButton(
-                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                  iconSize: 18,
-                  style: IconButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: colors.surfaceContainerHigh.withValues(
-                      alpha: .9,
+          );
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (onDrop case final drop?)
+                StickerDragSource(
+                  handler: drop,
+                  preview: _preview(entry),
+                  loadBytes: entry.readBytes,
+                  child: tile,
+                )
+              else
+                tile,
+              if (onRemove != null)
+                PositionedDirectional(
+                  top: 0,
+                  end: 0,
+                  child: IconButton(
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).moreButtonTooltip,
+                    iconSize: 18,
+                    style: IconButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor: colors.surfaceContainerHigh.withValues(
+                        alpha: .9,
+                      ),
                     ),
+                    icon: const Icon(Icons.more_horiz),
+                    onPressed: menu.open,
                   ),
-                  icon: const Icon(Icons.more_horiz),
-                  onPressed: menu.open,
                 ),
-              ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
   }
