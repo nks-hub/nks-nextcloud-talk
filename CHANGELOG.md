@@ -8,6 +8,12 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## 1.3.0 (131) — 29 November 2026
+
+- Make a sticker from a photo on your device or in a chat. Tap the subject or draw a box around it, touch up the edges with a brush, and add a caption or a white outline.
+- Open Stickers beside emoji and GIFs to send a sticker as an image. You can save a sticker someone sends you or edit a copy of one in your collection. The collection stays on this device and belongs to the current account.
+- On servers with sticker placement enabled in OwnTalk Extensions, you can put a sticker on a message or an individual photo in an album. Drag it into place, set its size and angle, or tap a placed sticker to reveal the original.
+
 ## 1.2.3 (130) — 28 November 2026
 
 - With draft sharing enabled on both devices, an open conversation picks up changes from the other device and checks again as soon as you return to the app. Quoted messages stay attached. If both devices edit at the same time, the chat offers both drafts and keeps the message field accessible.

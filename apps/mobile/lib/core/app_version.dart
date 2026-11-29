@@ -8,7 +8,7 @@
 ///
 /// Known limitation: a build that overrides `--build-name` or `--build-number`
 /// on the command line still reports the pubspec value here.
-const appVersionName = '1.2.3';
+const appVersionName = '1.3.0';
 
 /// Build number part of the pubspec `version:` field. See [appVersionName].
-const appBuildNumber = '130';
+const appBuildNumber = '131';
