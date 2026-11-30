@@ -953,7 +953,7 @@ abstract class AppLocalizations {
   /// No description provided for @stickerPlaceHint.
   ///
   /// In en, this message translates to:
-  /// **'Drag the sticker or tap where you want it.'**
+  /// **'Drag to move. Pinch with two fingers or drag the round handle to rotate and resize.'**
   String get stickerPlaceHint;
 
   /// No description provided for @stickerPlacementFailed.

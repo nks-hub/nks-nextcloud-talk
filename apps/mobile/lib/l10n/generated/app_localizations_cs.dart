@@ -487,7 +487,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get stickerPlaceHint =>
-      'Přetáhni nálepku nebo klepni na místo, kam ji chceš dát.';
+      'Přetažením nálepku posuneš. Dvěma prsty nebo tahem za kulatý úchyt ji otočíš a změníš její velikost.';
 
   @override
   String get stickerPlacementFailed => 'Přilepení nálepky se nezdařilo.';

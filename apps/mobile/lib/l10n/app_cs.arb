@@ -151,7 +151,7 @@
   "stickerPlaceConfirm": "Přilepit na zprávu",
   "stickerSize": "Velikost",
   "stickerAngle": "Otočení",
-  "stickerPlaceHint": "Přetáhni nálepku nebo klepni na místo, kam ji chceš dát.",
+  "stickerPlaceHint": "Přetažením nálepku posuneš. Dvěma prsty nebo tahem za kulatý úchyt ji otočíš a změníš její velikost.",
   "stickerPlacementFailed": "Přilepení nálepky se nezdařilo.",
   "stickerSendFailed": "Nálepku se nepodařilo odeslat",
   "stickerShowAgain": "Znovu zobrazit nálepky",

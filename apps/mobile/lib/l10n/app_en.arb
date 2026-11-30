@@ -151,7 +151,7 @@
   "stickerPlaceConfirm": "Place on message",
   "stickerSize": "Size",
   "stickerAngle": "Rotation",
-  "stickerPlaceHint": "Drag the sticker or tap where you want it.",
+  "stickerPlaceHint": "Drag to move. Pinch with two fingers or drag the round handle to rotate and resize.",
   "stickerPlacementFailed": "Could not place the sticker.",
   "stickerSendFailed": "Could not send sticker",
   "stickerShowAgain": "Show stickers again",

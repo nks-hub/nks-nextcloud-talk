@@ -485,7 +485,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stickerAngle => 'Rotation';
 
   @override
-  String get stickerPlaceHint => 'Drag the sticker or tap where you want it.';
+  String get stickerPlaceHint =>
+      'Drag to move. Pinch with two fingers or drag the round handle to rotate and resize.';
 
   @override
   String get stickerPlacementFailed => 'Could not place the sticker.';
