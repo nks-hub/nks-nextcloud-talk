@@ -8,6 +8,11 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## 1.3.2 (133) — 30 November 2026
+
+- Move, resize or rotate a sticker before placing it. Picking a sticker while replying attaches it to the message you are replying to. If the server does not support sticker layers, you can choose to send it as a separate reply.
+- On desktop, click the update notice or open the update in Settings. The dialog lets you install the update or open the release page. On Windows and Linux, you can track or cancel the download there.
+
 ## 1.3.1 (132) — 29 November 2026
 
 - Drag a sticker from the picker onto a message to attach it there. Tap it to see who placed it, save it to your collection or adjust one of your own. Tap a sticker in the picker and press Send to post it as a separate message.
