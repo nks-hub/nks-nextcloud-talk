@@ -12,7 +12,10 @@ void _registerReplyStickerTests() {
     testWidgets(
       'selecting a saved sticker while replying: $mode',
       (tester) async {
-        _galleryWindow(tester, const Size(410, 840));
+        // A real keyboard reports insets at the phone's actual pixel ratio.
+        if (!Platform.isAndroid && !Platform.isIOS) {
+          _galleryWindow(tester, const Size(410, 840));
+        }
         final harness = (await tester.runAsync(_ComposerHarness.create))!;
         _addHarnessTearDown(tester, harness);
         await tester.runAsync(harness.seedReplyMessage);
