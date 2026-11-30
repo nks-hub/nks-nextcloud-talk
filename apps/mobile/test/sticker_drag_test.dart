@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_drag.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_placement.dart';
@@ -79,7 +80,23 @@ void main() {
         expect(source.hitTestable(), findsNothing);
         await gesture.moveTo(destination);
         await tester.pump();
-        if (!mouse) {
+        if (mouse) {
+          Future<void> scroll(double delta) async {
+            await tester.sendEventToBinding(
+              PointerScrollEvent(
+                kind: PointerDeviceKind.mouse,
+                position: destination,
+                scrollDelta: Offset(0, delta),
+              ),
+            );
+            await tester.pump();
+          }
+
+          await scroll(-120);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          await scroll(-120);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        } else {
           final adjust = await tester.startGesture(
             destination + const Offset(40, 0),
           );
@@ -96,8 +113,8 @@ void main() {
         expect(target, 2);
         expect(position.x, closeTo(.3, .001));
         expect(position.y, closeTo(.5, .001));
-        expect(position.scale, closeTo(mouse ? .32 : .48, .001));
-        expect(position.rotation, closeTo(mouse ? 0 : 90, .001));
+        expect(position.scale, closeTo(mouse ? .407 : .48, .001));
+        expect(position.rotation, closeTo(mouse ? 30 : 90, .001));
         expect(source.hitTestable(), findsOneWidget);
         expect(selected, 0);
         expect(loads, 1);

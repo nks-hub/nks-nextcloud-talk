@@ -713,8 +713,26 @@ abstract class AppLocalizations {
   /// No description provided for @stickerPickerDragHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap to add to your message. Drag onto a bubble to attach.'**
+  /// **'Tap to add to your message. Drag onto a bubble to position the sticker.'**
   String get stickerPickerDragHint;
+
+  /// No description provided for @stickerMouseWheelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'While dragging, scroll to resize. Hold Shift and scroll to rotate.'**
+  String get stickerMouseWheelHint;
+
+  /// No description provided for @stickerSeparateReplyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This server cannot attach stickers to messages.'**
+  String get stickerSeparateReplyHint;
+
+  /// No description provided for @stickerSendAsReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Send as a separate reply'**
+  String get stickerSendAsReply;
 
   /// No description provided for @stickerSyncFailed.
   ///

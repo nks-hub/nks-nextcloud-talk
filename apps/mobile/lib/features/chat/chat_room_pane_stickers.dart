@@ -264,13 +264,65 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
     if (!mounted || sticker == null || !_sameStickerRoom(room, generation)) {
       return;
     }
-    await _attachStickerLayer(
+    await _previewStickerLayer(
       sticker,
       room: room,
       generation: generation,
-      id: const Uuid().v4(),
       target: target.messageId,
+      label: target.displayText,
       position: StickerPosition.forTarget(targetSize).change(x: .86, y: .14),
+    );
+  }
+
+  Future<bool> _previewStickerLayer(
+    Uint8List bytes, {
+    required ChatRoomProviderKey room,
+    required int generation,
+    required int target,
+    required String label,
+    required StickerPosition position,
+  }) async {
+    if (!_sameStickerRoom(room, generation) ||
+        _stickerSubmitting ||
+        _sending ||
+        !_canAttachSticker(room)) {
+      return false;
+    }
+    _update(() => _stickerSubmitting = true);
+    StickerPosition? chosen;
+    try {
+      final placements = ref.read(
+        stickerPlacementsProvider((
+          accountId: room.accountId,
+          roomToken: room.roomToken,
+        )),
+      );
+      final preview = await placements.preview(target, includeLayers: true);
+      if (!mounted ||
+          !_sameStickerRoom(room, generation) ||
+          !_canAttachSticker(room)) {
+        return false;
+      }
+      chosen = await chooseStickerPosition(
+        context,
+        target: label,
+        bytes: bytes,
+        initial: position,
+        preview: preview,
+      );
+    } finally {
+      if (_sameStickerRoom(room, generation)) {
+        _update(() => _stickerSubmitting = false);
+      }
+    }
+    if (chosen == null || !_sameStickerRoom(room, generation)) return false;
+    return _attachStickerLayer(
+      bytes,
+      room: room,
+      generation: generation,
+      target: target,
+      id: const Uuid().v4(),
+      position: chosen,
     );
   }
 
@@ -279,7 +331,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
       (room.threadId == null || _currentThreadContext != null) &&
       ref.read(stickerLayerSupportProvider(room.accountId)).valueOrNull == true;
 
-  Future<void> _attachStickerLayer(
+  Future<bool> _attachStickerLayer(
     Uint8List bytes, {
     required ChatRoomProviderKey room,
     required int generation,
@@ -292,7 +344,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
         _sending ||
         target <= 0 ||
         !_canAttachSticker(room)) {
-      return;
+      return false;
     }
     final strings = AppLocalizations.of(context);
     final key = (accountId: room.accountId, roomToken: room.roomToken);
@@ -310,6 +362,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
       if (_sameStickerRoom(room, generation)) {
         ref.read(stickerPlacementsProvider(key)).confirmed(item);
       }
+      return true;
     } catch (error) {
       if (_sameStickerRoom(room, generation)) {
         _showLocationSnackBar(
@@ -331,6 +384,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
               : null,
         );
       }
+      return false;
     } finally {
       if (_sameStickerRoom(room, generation)) {
         _update(() => _stickerSubmitting = false);
@@ -357,13 +411,13 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
         if (!enabled()) return;
         try {
           final bytes = await read();
-          if (enabled()) {
-            await _attachStickerLayer(
+          if (mounted && enabled()) {
+            await _previewStickerLayer(
               bytes,
               room: room,
               generation: generation,
-              id: const Uuid().v4(),
               target: target,
+              label: AppLocalizations.of(context).stickerPlace,
               position: position,
             );
           }

@@ -54,6 +54,37 @@ StickerPosition _preview(WidgetTester tester) =>
     tester.widget<StickerOnSurface>(find.byType(StickerOnSurface)).position;
 
 void main() {
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
+    testWidgets('the $kind handle rotates and enlarges before confirming', (
+      tester,
+    ) async {
+      StickerPosition? submitted;
+      await _openEditor(tester, (result) => submitted = result);
+      final before = _preview(tester);
+      final canvas = tester.getRect(find.byKey(_canvas));
+      final center = canvas.topLeft + before.bounds(canvas.size).center;
+      final grip = tester.getCenter(
+        find.byKey(const Key('sticker-transform-handle')),
+      );
+      final vector = grip - center;
+      final pointer = await tester.startGesture(grip, kind: kind);
+      await pointer.moveTo(grip + const Offset(0, 25));
+      await tester.pump();
+      await pointer.moveTo(center + Offset(-vector.dy, vector.dx) * 1.5);
+      await pointer.up();
+      await tester.pumpAndSettle();
+      final edited = _preview(tester);
+      expect(edited.rotation, closeTo(90, 1));
+      expect(edited.scale, closeTo(before.scale * 1.5, .02));
+      expect(edited.x, before.x);
+      expect(edited.y, before.y);
+      expect(submitted, isNull);
+      await tester.tap(find.byKey(_confirm));
+      await tester.pumpAndSettle();
+      expect(submitted, edited);
+    });
+  }
+
   const windows = TargetPlatformVariant({TargetPlatform.windows});
 
   testWidgets(

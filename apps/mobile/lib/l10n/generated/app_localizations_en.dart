@@ -357,7 +357,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stickerPickerDragHint =>
-      'Tap to add to your message. Drag onto a bubble to attach.';
+      'Tap to add to your message. Drag onto a bubble to position the sticker.';
+
+  @override
+  String get stickerMouseWheelHint =>
+      'While dragging, scroll to resize. Hold Shift and scroll to rotate.';
+
+  @override
+  String get stickerSeparateReplyHint =>
+      'This server cannot attach stickers to messages.';
+
+  @override
+  String get stickerSendAsReply => 'Send as a separate reply';
 
   @override
   String get stickerSyncFailed => 'Could not sync your stickers';

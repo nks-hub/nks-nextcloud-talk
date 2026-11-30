@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart'
+    show EagerGestureRecognizer, kPrimaryButton;
 import 'package:flutter/material.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
@@ -145,6 +147,101 @@ class _StickerPlacementEditorState extends State<_StickerPlacementEditor> {
   late StickerPosition position = widget.initial;
   late StickerPosition start;
   Offset origin = Offset.zero;
+  Offset handleCenter = Offset.zero;
+  Offset handleVector = Offset.zero;
+  int? handlePointer;
+
+  double _angle(double degrees) => (degrees + 180) % 360 - 180;
+
+  Widget _handle(BuildContext canvas, Size size) {
+    final rect = position.bounds(size);
+    final hit = math.min(44.0, size.shortestSide);
+    final inset = hit / 2;
+    final right = rect.center.dx <= size.width / 2;
+    final below = rect.center.dy <= size.height / 2;
+    final distance = math.max(rect.width / 2, 28.0);
+    final center = Offset(
+      (rect.center.dx + (right ? distance : -distance)).clamp(
+        inset,
+        size.width - inset,
+      ),
+      (rect.center.dy + (below ? distance : -distance)).clamp(
+        inset,
+        size.height - inset,
+      ),
+    );
+    final colors = Theme.of(context).colorScheme;
+    return Positioned.fromRect(
+      rect: Rect.fromCenter(center: center, width: hit, height: hit),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        child: RawGestureDetector(
+          key: const Key('sticker-transform-handle'),
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          gestures: {
+            EagerGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+                  EagerGestureRecognizer.new,
+                  (_) {},
+                ),
+          },
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (details) {
+              if (handlePointer != null || details.buttons != kPrimaryButton) {
+                return;
+              }
+              handlePointer = details.pointer;
+              start = position;
+              handleCenter = (canvas.findRenderObject()! as RenderBox)
+                  .localToGlobal(rect.center);
+              handleVector = details.position - handleCenter;
+            },
+            onPointerUp: (event) {
+              if (event.pointer == handlePointer) handlePointer = null;
+            },
+            onPointerCancel: (event) {
+              if (event.pointer == handlePointer) handlePointer = null;
+            },
+            onPointerMove: (details) {
+              if (handlePointer != details.pointer) return;
+              final vector = details.position - handleCenter;
+              if (handleVector.distance < 2 || vector.distance < 2) return;
+              setState(
+                () => position = start.change(
+                  scale: start.scale * vector.distance / handleVector.distance,
+                  rotation: _angle(
+                    start.rotation +
+                        (vector.direction - handleVector.direction) *
+                            180 /
+                            math.pi,
+                  ),
+                ),
+              );
+            },
+            child: Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors.primary,
+                  border: Border.all(color: colors.surface, width: 2),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.rotate_right,
+                    size: 18,
+                    color: colors.onPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +263,7 @@ class _StickerPlacementEditorState extends State<_StickerPlacementEditor> {
                 child: AspectRatio(
                   aspectRatio: widget.preview?.size.aspectRatio ?? 2.8,
                   child: LayoutBuilder(
-                    builder: (_, box) {
+                    builder: (canvas, box) {
                       final size = box.biggest;
                       return GestureDetector(
                         key: const Key('sticker-placement-canvas'),
@@ -187,8 +284,9 @@ class _StickerPlacementEditorState extends State<_StickerPlacementEditor> {
                               x: start.x + delta.dx / size.width,
                               y: start.y + delta.dy / size.height,
                               scale: start.scale * d.scale,
-                              rotation:
-                                  start.rotation + d.rotation * 180 / math.pi,
+                              rotation: _angle(
+                                start.rotation + d.rotation * 180 / math.pi,
+                              ),
                             ),
                           );
                         },
@@ -223,11 +321,21 @@ class _StickerPlacementEditorState extends State<_StickerPlacementEditor> {
                                 StickerOnSurface(
                                   position: position,
                                   size: size,
-                                  child: StickerImage.memory(
-                                    widget.bytes,
-                                    fit: BoxFit.contain,
+                                  child: DecoratedBox(
+                                    position: DecorationPosition.foreground,
+                                    decoration: BoxDecoration(
+                                      border: Border.all(
+                                        color: colors.primary,
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: StickerImage.memory(
+                                      widget.bytes,
+                                      fit: BoxFit.contain,
+                                    ),
                                   ),
                                 ),
+                                _handle(canvas, size),
                               ],
                             ),
                           ),
@@ -240,6 +348,8 @@ class _StickerPlacementEditorState extends State<_StickerPlacementEditor> {
               Text(strings.stickerSize),
               Slider(
                 value: position.scale,
+                semanticFormatterCallback: (value) =>
+                    '${strings.stickerSize} ${(100 * value).round()}%',
                 min: .05,
                 max: 1,
                 onChanged: (v) =>
@@ -248,6 +358,8 @@ class _StickerPlacementEditorState extends State<_StickerPlacementEditor> {
               Text(strings.stickerAngle),
               Slider(
                 value: position.rotation,
+                semanticFormatterCallback: (value) =>
+                    '${strings.stickerAngle} ${value.round()}°',
                 min: -180,
                 max: 180,
                 onChanged: (v) =>

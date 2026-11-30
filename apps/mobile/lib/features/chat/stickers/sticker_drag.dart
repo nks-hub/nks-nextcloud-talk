@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 
 import 'sticker_placement.dart';
 
@@ -245,6 +246,23 @@ class _StickerDrag extends ChangeNotifier {
   bool accepts(BuildContext context) =>
       active && source.mounted && lifted.handler.accepts(context);
 
+  void scroll(PointerSignalEvent event) {
+    if (!active || event is! PointerScrollEvent || event.scrollDelta.dy == 0) {
+      return;
+    }
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (!active) return;
+      final delta = event.scrollDelta.dy;
+      if (HardwareKeyboard.instance.isShiftPressed) {
+        final rotation = angle - delta * math.pi / 720;
+        angle = math.atan2(math.sin(rotation), math.cos(rotation));
+      } else {
+        zoom = (zoom * math.exp(-delta / 500)).clamp(.2, 4);
+      }
+      notifyListeners();
+    });
+  }
+
   void move(BuildContext context, Offset point) {
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize || !accepts(context)) return;
@@ -303,41 +321,48 @@ class StickerDropTarget extends StatelessWidget {
     },
     builder: (context, candidates, rejected) {
       final drag = candidates.firstOrNull;
-      return Stack(
-        fit: StackFit.passthrough,
-        children: [
-          child,
-          if (drag != null && drag.source.mounted)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.primary,
-                      width: 2,
+      return Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerSignal: drag?.scroll,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            child,
+            if (drag != null && drag.source.mounted)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.primary,
+                        width: 2,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: LayoutBuilder(
-                    builder: (context, box) => ListenableBuilder(
-                      listenable: drag,
-                      child: drag.lifted.preview,
-                      builder: (context, preview) => Stack(
-                        children: [
-                          if (!box.biggest.isEmpty)
-                            StickerOnSurface(
-                              position: drag.position(box.biggest, drag.local),
-                              size: box.biggest,
-                              child: preview!,
-                            ),
-                        ],
+                    child: LayoutBuilder(
+                      builder: (context, box) => ListenableBuilder(
+                        listenable: drag,
+                        child: drag.lifted.preview,
+                        builder: (context, preview) => Stack(
+                          children: [
+                            if (!box.biggest.isEmpty)
+                              StickerOnSurface(
+                                position: drag.position(
+                                  box.biggest,
+                                  drag.local,
+                                ),
+                                size: box.biggest,
+                                child: preview!,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       );
     },
   );

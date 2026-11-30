@@ -360,7 +360,18 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get stickerPickerDragHint =>
-      'Klepnutím vložíš nálepku do zprávy. Přetažením ji přilepíš na bublinu.';
+      'Klepnutím vložíš nálepku do zprávy. Přetáhni ji na bublinu a uprav její polohu.';
+
+  @override
+  String get stickerMouseWheelHint =>
+      'Při přetahování měníš kolečkem velikost. Se Shiftem nálepku otáčíš.';
+
+  @override
+  String get stickerSeparateReplyHint =>
+      'Tento server neumí přilepit nálepku na zprávu.';
+
+  @override
+  String get stickerSendAsReply => 'Poslat jako samostatnou odpověď';
 
   @override
   String get stickerSyncFailed =>

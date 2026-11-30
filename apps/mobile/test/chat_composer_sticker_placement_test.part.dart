@@ -245,6 +245,7 @@ void _registerStickerPlacementTests() {
 
   for (final mode in [
     'dragging',
+    'cancel placement',
     'quick attach',
     'retry',
     'old server',
@@ -275,7 +276,22 @@ void _registerStickerPlacementTests() {
           () => library.save(account, tinyPng),
         ))!;
         final reads = <http.Request>[], writes = <http.Request>[];
-        final layers = <String, Map<String, dynamic>>{};
+        const existingId = '57ea1656-baed-4435-a956-a37315423478';
+        final existing = {
+          'id': existingId,
+          'targetId': 109,
+          'digest': entry.id,
+          'authorId': 'other',
+          'createdAt': 15,
+          'canEdit': false,
+          'x': .5,
+          'y': .5,
+          'scale': .3,
+          'rotation': 70,
+        };
+        final layers = <String, Map<String, dynamic>>{
+          if (mode == 'dragging') existingId: Map.of(existing),
+        };
         var imageReads = 0;
         final room = harness.conversation.token;
         final api = HttpNextcloudApi(
@@ -419,6 +435,30 @@ void _registerStickerPlacementTests() {
           expect(harness.attachmentUploadStarted, isEmpty);
           await drag.up();
         }
+        final confirm = find.byKey(const Key('confirm-sticker-placement'));
+        await _pumpUntil(
+          tester,
+          () => confirm.hitTestable().evaluate().isNotEmpty,
+        );
+        expect(writes, isEmpty);
+        if (mode == 'cancel placement') {
+          await tester.tap(find.widgetWithText(TextButton, 'Cancel').last);
+          await _pumpTransition(tester);
+          expect(writes, isEmpty);
+          expect(layers, isEmpty);
+          expect(
+            tester.widget<TextField>(composer).controller!.text,
+            'My unfinished message',
+          );
+          await _unmountComposer(tester);
+          return;
+        }
+        if (mode == 'dragging') {
+          final slider = tester.widget<Slider>(find.byType(Slider).last);
+          slider.onChanged!(35);
+          await tester.pump();
+        }
+        await tester.tap(confirm);
         if (mode == 'retry') {
           final retry = find.widgetWithText(SnackBarAction, 'Try again');
           await _pumpUntil(
@@ -445,7 +485,21 @@ void _registerStickerPlacementTests() {
           tester,
           () => writes.length == (mode == 'retry' ? 2 : 1) && imageReads > 0,
         );
-        final id = layers.keys.single;
+        final id = layers.keys.where((id) => id != existingId).single;
+        await _pumpUntil(
+          tester,
+          () => find
+              .byKey(ValueKey('sticker-overlay-109-$id'))
+              .evaluate()
+              .isNotEmpty,
+        );
+        if (mode == 'dragging') {
+          expect(layers[existingId], existing);
+          expect(
+            find.byKey(const ValueKey('sticker-overlay-109-$existingId')),
+            findsOneWidget,
+          );
+        }
         expect(find.byKey(ValueKey('sticker-overlay-109-$id')), findsOneWidget);
         expect(
           find.byKey(const Key('chat-reply-banner')),
@@ -482,7 +536,7 @@ void _registerStickerPlacementTests() {
         );
         expect(values['x'], closeTo(quickAttach ? .86 : .5, .001));
         expect(values['y'], closeTo(quickAttach ? .14 : .5, .001));
-        expect(values['rotation'], 0);
+        expect(values['rotation'], mode == 'dragging' ? 35 : 0);
         expect(tester.takeException(), isNull);
         await _unmountComposer(tester);
         if (mode == 'dragging') {

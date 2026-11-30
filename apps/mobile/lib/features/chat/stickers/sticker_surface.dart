@@ -98,16 +98,21 @@ class RoomStickerPlacements extends ChangeNotifier {
   final Duration interval;
   final Future<Map<String, dynamic>> Function(List<int> ids) load;
   final _targets = <int, int>{};
-  final _previews = <int, Set<GlobalKey>>{};
-  ({int target, Size? size, Future<StickerTargetPreview?> preview})?
+  final _previews = <int, Set<_TargetState>>{};
+  ({
+    int target,
+    Size? size,
+    Future<StickerTargetPreview?> preview,
+    Future<StickerTargetPreview?> withLayers,
+  })?
   _galleryPreview;
 
-  void _attachPreview(int id, GlobalKey key) {
+  void _attachPreview(int id, _TargetState key) {
     (_previews[id] ??= {}).add(key);
     if (_galleryPreview?.target == id) _galleryPreview = null;
   }
 
-  void _detachPreview(int id, GlobalKey key) {
+  void _detachPreview(int id, _TargetState key) {
     _previews[id]?.remove(key);
     if (_previews[id]?.isEmpty == true) _previews.remove(id);
   }
@@ -115,22 +120,38 @@ class RoomStickerPlacements extends ChangeNotifier {
   // The menu closes the gallery before its action runs. A photo behind +N
   // has no remaining tile in the timeline to capture at that point.
   void retainGalleryPreview(int target) {
+    final view = _previews[target]?.lastOrNull;
+    final base = _capturePreview(view?._previewKey);
     _galleryPreview = (
       target: target,
       size: targetSize(target),
-      preview: _capturePreview(target),
+      preview: base,
+      withLayers: view?._compositeKey.currentContext == null
+          ? base
+          : _capturePreview(view?._compositeKey),
     );
   }
 
-  Future<StickerTargetPreview?> preview(int target) {
+  Future<StickerTargetPreview?> preview(
+    int target, {
+    bool includeLayers = false,
+  }) {
     final previous = _galleryPreview;
     _galleryPreview = null;
-    if (previous != null && previous.target == target) return previous.preview;
-    return _capturePreview(target);
+    if (previous != null && previous.target == target) {
+      return includeLayers ? previous.withLayers : previous.preview;
+    }
+    final view = _previews[target]?.lastOrNull;
+    return _capturePreview(
+      includeLayers && view?._compositeKey.currentContext != null
+          ? view?._compositeKey
+          : view?._previewKey,
+    );
   }
 
   Size? targetSize(int id) {
-    final box = _previews[id]?.lastOrNull?.currentContext?.findRenderObject();
+    final box = _previews[id]?.lastOrNull?._previewKey.currentContext
+        ?.findRenderObject();
     return box is RenderBox && box.hasSize
         ? box.size
         : _galleryPreview?.target == id
@@ -138,8 +159,7 @@ class RoomStickerPlacements extends ChangeNotifier {
         : null;
   }
 
-  Future<StickerTargetPreview?> _capturePreview(int target) async {
-    final key = _previews[target]?.lastOrNull;
+  Future<StickerTargetPreview?> _capturePreview(GlobalKey? key) async {
     final box = key?.currentContext?.findRenderObject();
     if (box is! RenderRepaintBoundary || !box.hasSize || box.size.isEmpty) {
       return null;
@@ -357,11 +377,12 @@ class _TargetView extends StatefulWidget {
 
 class _TargetState extends State<_TargetView> {
   final _previewKey = GlobalKey();
+  final _compositeKey = GlobalKey();
   bool hidden = false;
   @override
   void initState() {
     super.initState();
-    widget.data._attachPreview(widget.id, _previewKey);
+    widget.data._attachPreview(widget.id, this);
     if (widget.active) widget.data.add(widget.id);
   }
 
@@ -369,8 +390,8 @@ class _TargetState extends State<_TargetView> {
   void didUpdateWidget(_TargetView old) {
     super.didUpdateWidget(old);
     if (old.id != widget.id) {
-      old.data._detachPreview(old.id, _previewKey);
-      widget.data._attachPreview(widget.id, _previewKey);
+      old.data._detachPreview(old.id, this);
+      widget.data._attachPreview(widget.id, this);
     }
     if (old.id != widget.id || old.active != widget.active) {
       if (old.active) old.data.remove(old.id, retain: old.id == widget.id);
@@ -382,7 +403,7 @@ class _TargetState extends State<_TargetView> {
 
   @override
   void dispose() {
-    widget.data._detachPreview(widget.id, _previewKey);
+    widget.data._detachPreview(widget.id, this);
     if (widget.active) {
       widget.data.remove(widget.id);
     } else {
@@ -440,57 +461,60 @@ class _TargetState extends State<_TargetView> {
               ],
             );
           }
-          return Stack(
-            fit: widget.overlayRestoreButton
-                ? StackFit.passthrough
-                : StackFit.loose,
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onDoubleTap: () => setState(() => hidden = true),
-                child: child!,
-              ),
-              Positioned.fill(
-                child: LayoutBuilder(
-                  builder: (context, box) => Stack(
-                    children: [
-                      for (final item in visible)
-                        _PlacedStickerHandle(
-                          key: ValueKey(
-                            'sticker-overlay-${widget.id}-${item.id}',
-                          ),
-                          item: item,
-                          size: box.biggest,
-                          onReveal: () => setState(() => hidden = true),
-                          onDetails: () => _showStickerDetails(
-                            context,
-                            widget.account,
-                            room,
-                            widget.id,
-                            widget.data,
-                            selected: item.id,
-                          ),
-                          onMove: (position) async {
-                            await writeStickerLayerOrPlacement(
-                              ref.read(ownTalkExtensionsServiceProvider),
+          return RepaintBoundary(
+            key: _compositeKey,
+            child: Stack(
+              fit: widget.overlayRestoreButton
+                  ? StackFit.passthrough
+                  : StackFit.loose,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onDoubleTap: () => setState(() => hidden = true),
+                  child: child!,
+                ),
+                Positioned.fill(
+                  child: LayoutBuilder(
+                    builder: (context, box) => Stack(
+                      children: [
+                        for (final item in visible)
+                          _PlacedStickerHandle(
+                            key: ValueKey(
+                              'sticker-overlay-${widget.id}-${item.id}',
+                            ),
+                            item: item,
+                            size: box.biggest,
+                            onReveal: () => setState(() => hidden = true),
+                            onDetails: () => _showStickerDetails(
+                              context,
+                              widget.account,
+                              room,
+                              widget.id,
+                              widget.data,
+                              selected: item.id,
+                            ),
+                            onMove: (position) async {
+                              await writeStickerLayerOrPlacement(
+                                ref.read(ownTalkExtensionsServiceProvider),
+                                room: room,
+                                item: item,
+                                position: position,
+                              );
+                              placements.moved(item, position);
+                            },
+                            child: _StickerImage(
+                              account: widget.account,
                               room: room,
                               item: item,
-                              position: position,
-                            );
-                            placements.moved(item, position);
-                          },
-                          child: _StickerImage(
-                            account: widget.account,
-                            room: room,
-                            item: item,
-                            onTarget: true,
+                              onTarget: true,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       );

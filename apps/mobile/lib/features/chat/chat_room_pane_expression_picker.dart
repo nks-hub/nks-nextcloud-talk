@@ -39,6 +39,12 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
     final canDrop =
         ref.watch(stickerLayerSupportProvider(room.accountId)).valueOrNull ==
         true;
+    final dragHint = fileAttachmentSupported
+        ? strings.stickerPickerDragHint
+        : strings.stickerDragOnlyHint;
+    final placementHint = context.usesDesktopDensity
+        ? '$dragHint ${strings.stickerMouseWheelHint}'
+        : dragHint;
     return _ExpressionPicker(
       key: ValueKey(room),
       accountId: account,
@@ -61,11 +67,11 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
         library: ref.read(stickerLibraryProvider),
         sync: ref.read(stickerLibrarySyncProvider),
         selectionHint: canDrop && !fileAttachmentSupported
-            ? strings.stickerDragOnlyHint
+            ? placementHint
             : checkingAttachments
             ? strings.mediaCapabilityChecking
             : fileAttachmentSupported
-            ? (canDrop ? strings.stickerPickerDragHint : null)
+            ? (canDrop ? placementHint : null)
             : strings.mediaCapabilityUnavailable,
         onCreate: () async {
           if (canSelect()) await _createSticker();
