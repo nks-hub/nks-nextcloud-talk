@@ -61,11 +61,13 @@ part 'chat_composer_templates_test.part.dart';
 part 'chat_composer_draft_handoff_test.part.dart';
 part 'chat_composer_sticker_placement_test.part.dart';
 part 'chat_composer_sticker_creation_test.part.dart';
+part 'chat_composer_reply_sticker_test.part.dart';
 part 'chat_composer_attachment_capabilities.part.dart';
 
 void main({bool stickersOnly = false}) {
   _registerStickerPlacementTests();
   _registerStickerCreationTests();
+  _registerReplyStickerTests();
   if (stickersOnly) return;
   _registerGiphyGalleryTests();
   _registerDraftHandoffTests();
@@ -108,17 +110,9 @@ void main({bool stickersOnly = false}) {
       await tester.pumpWidget(harness.app());
       await _pumpUntil(
         tester,
-        () =>
-            find
-                .byKey(const Key('chat-message-target-109'))
-                .evaluate()
-                .isNotEmpty &&
-            find.byType(ChatMediaComposer).evaluate().isNotEmpty,
+        () => find.byType(ChatMediaComposer).evaluate().isNotEmpty,
       );
-      await tester.longPress(find.byKey(const Key('chat-message-target-109')));
-      await _pumpTransition(tester);
-      await tester.tap(find.byKey(const Key('message-action-reply')));
-      await _pumpTransition(tester);
+      await _selectCompactTestReply(tester);
       expect(find.byKey(const Key('chat-reply-banner')), findsOneWidget);
 
       final controller = tester

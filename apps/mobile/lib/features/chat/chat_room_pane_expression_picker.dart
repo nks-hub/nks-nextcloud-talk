@@ -42,6 +42,8 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
     final dragHint = fileAttachmentSupported
         ? strings.stickerPickerDragHint
         : strings.stickerDragOnlyHint;
+    final canPlaceOnReply =
+        canDrop && _replyTo != null && _canAttachSticker(room);
     final placementHint = context.usesDesktopDensity
         ? '$dragHint ${strings.stickerMouseWheelHint}'
         : dragHint;
@@ -66,7 +68,9 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
         account: account,
         library: ref.read(stickerLibraryProvider),
         sync: ref.read(stickerLibrarySyncProvider),
-        selectionHint: canDrop && !fileAttachmentSupported
+        selectionHint: canPlaceOnReply
+            ? strings.stickerPlaceConfirm
+            : canDrop && !fileAttachmentSupported
             ? placementHint
             : checkingAttachments
             ? strings.mediaCapabilityChecking
@@ -79,11 +83,13 @@ extension _ChatRoomExpressionPicker on _ChatRoomPaneState {
         onVariant: (bytes) async {
           if (canSelect()) await _makeStickerVariant(bytes);
         },
-        onSelected: !fileAttachmentSupported || checkingAttachments
+        onSelected:
+            !canPlaceOnReply &&
+                (!fileAttachmentSupported || checkingAttachments)
             ? null
             : (bytes) async {
                 if (!canSelect()) return;
-                _selectComposerSticker(bytes);
+                await _selectComposerSticker(bytes);
               },
       ),
       buildGifs: () {

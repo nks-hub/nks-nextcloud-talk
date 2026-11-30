@@ -33,7 +33,7 @@ extension _ChatRoomStickerComposer on _ChatRoomPaneState {
       onUse: canUse
           ? (bytes) {
               if (_sameStickerRoom(room, generation)) {
-                _selectComposerSticker(bytes);
+                unawaited(_selectComposerSticker(bytes));
               }
             }
           : null,
@@ -41,10 +41,57 @@ extension _ChatRoomStickerComposer on _ChatRoomPaneState {
     );
   }
 
-  void _selectComposerSticker(Uint8List bytes) {
+  Future<void> _selectComposerSticker(Uint8List bytes) async {
     if (_sending || _stickerSubmitting || _isReadOnlyNow()) return;
-    _update(() => _pendingSticker = bytes);
+    final room = _key, generation = _textSendGeneration;
+    final reply = _replyTo;
+    if (room.threadId != null && _currentThreadContext == null) return;
     _closeEmojiPicker();
+    if (reply != null && _canAttachSticker(room)) {
+      await _placeComposerReplySticker(bytes, reply, room, generation);
+      return;
+    }
+    _update(() => _pendingSticker = bytes);
+  }
+
+  Future<void> _placeComposerReplySticker(
+    Uint8List bytes,
+    CachedChatMessage reply,
+    ChatRoomProviderKey room,
+    int generation,
+  ) async {
+    if (reply.messageId <= 0 ||
+        reply.deleted ||
+        reply.systemMessage.isNotEmpty) {
+      return;
+    }
+    final size = ref
+        .read(
+          stickerPlacementsProvider((
+            accountId: room.accountId,
+            roomToken: room.roomToken,
+          )),
+        )
+        .targetSize(reply.messageId);
+    await _previewStickerLayer(
+      bytes,
+      room: room,
+      generation: generation,
+      target: reply.messageId,
+      label: reply.displayText,
+      position: StickerPosition.forTarget(size).change(x: .86, y: .14),
+      onPlaced: () {
+        if (identical(_pendingSticker, bytes)) {
+          _update(() => _pendingSticker = null);
+        }
+        if (identical(_replyTo, reply) &&
+            _composer.text.isEmpty &&
+            _pendingSticker == null &&
+            !_mediaComposerController.hasPreparedAttachment) {
+          _cancelComposerReply();
+        }
+      },
+    );
   }
 
   Widget _stickerPreview(Uint8List bytes, {required bool captionSupported}) {
@@ -154,9 +201,49 @@ extension _ChatRoomStickerComposer on _ChatRoomPaneState {
     final reply = composerReply?.messageId ?? thread?.replyTo;
     final text = _composer.text.trim();
     final strings = AppLocalizations.of(context);
+    if (composerReply != null && _canAttachSticker(room)) {
+      await _placeComposerReplySticker(bytes, composerReply, room, generation);
+      return;
+    }
     _update(() => _stickerSubmitting = true);
     if (_emojiPickerOpen) _closeEmojiPicker();
     try {
+      if (composerReply != null) {
+        final layers = ref.read(stickerLayerSupportProvider(room.accountId));
+        if (layers.asData?.value != false) {
+          _showLocationSnackBar(
+            layers.isLoading
+                ? strings.mediaCapabilityChecking
+                : strings.stickerPlacementFailed,
+          );
+          return;
+        }
+        final sendReply = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            content: Text(strings.stickerSeparateReplyHint),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(strings.cancel),
+              ),
+              FilledButton(
+                key: const Key('confirm-separate-sticker-reply'),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(strings.stickerSendAsReply),
+              ),
+            ],
+          ),
+        );
+        if (sendReply != true ||
+            !_sameStickerRoom(room, generation) ||
+            !identical(_replyTo, composerReply) ||
+            !identical(_pendingSticker, bytes) ||
+            _isReadOnlyNow() ||
+            _canAttachSticker(room)) {
+          return;
+        }
+      }
       final deps = await ref.read(
         chatAttachmentDependenciesProvider(room).future,
       );
@@ -169,6 +256,10 @@ extension _ChatRoomStickerComposer on _ChatRoomPaneState {
         threadId: reply == null ? thread?.networkThreadId : null,
         silent: _silentSend,
       );
+      if (!deps.profile.supports(metadata)) {
+        _showLocationSnackBar(strings.mediaCapabilityUnavailable);
+        return;
+      }
       final source = await deps.source.copyFromStream(
         stream: Stream.value(bytes),
         mimeType: 'image/png',
