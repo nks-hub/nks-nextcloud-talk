@@ -281,6 +281,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
     required int target,
     required String label,
     required StickerPosition position,
+    VoidCallback? onPlaced,
   }) async {
     if (!_sameStickerRoom(room, generation) ||
         _stickerSubmitting ||
@@ -323,6 +324,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
       target: target,
       id: const Uuid().v4(),
       position: chosen,
+      onPlaced: onPlaced,
     );
   }
 
@@ -338,6 +340,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
     required String id,
     required int target,
     required StickerPosition position,
+    VoidCallback? onPlaced,
   }) async {
     if (!_sameStickerRoom(room, generation) ||
         _stickerSubmitting ||
@@ -361,6 +364,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
       );
       if (_sameStickerRoom(room, generation)) {
         ref.read(stickerPlacementsProvider(key)).confirmed(item);
+        onPlaced?.call();
       }
       return true;
     } catch (error) {
@@ -378,6 +382,7 @@ extension _ChatRoomStickers on _ChatRoomPaneState {
                       id: id,
                       target: target,
                       position: position,
+                      onPlaced: onPlaced,
                     ),
                   ),
                 )
