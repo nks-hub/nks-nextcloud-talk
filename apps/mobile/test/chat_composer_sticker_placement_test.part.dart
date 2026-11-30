@@ -152,6 +152,14 @@ void _registerStickerPlacementTests() {
             expect(find.textContaining('Your text will stay'), findsOneWidget);
           }
           await tester.tap(find.byKey(const Key('send-message-gesture')));
+          final confirm = find.byKey(
+            const Key('confirm-separate-sticker-reply'),
+          );
+          await _pumpUntil(
+            tester,
+            () => confirm.hitTestable().evaluate().isNotEmpty,
+          );
+          await tester.tap(confirm);
           await tester.pump();
           final banner = find.byKey(const Key('chat-reply-banner'));
           expect(banner, findsOneWidget);
