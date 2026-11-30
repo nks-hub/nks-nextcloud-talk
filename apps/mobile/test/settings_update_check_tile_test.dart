@@ -186,11 +186,14 @@ void main() {
           await tester.pump();
           await tester.pump();
 
+          await tester.tap(
+            find.byKey(const Key('settings-update-check-result')),
+          );
+          await tester.pumpAndSettle();
           expect(
-            find.byKey(const Key('settings-update-check-download')),
+            find.widgetWithText(FilledButton, 'Install update'),
             findsOneWidget,
           );
-          // The link every platform gets is still there beside it.
           expect(
             find.byKey(const Key('settings-update-check-open')),
             findsOneWidget,
@@ -232,15 +235,127 @@ void main() {
     );
   }
 
+  testWidgets(
+    'manual check opens the offer and release notes can be retried',
+    (tester) async {
+      var checks = 0;
+      final opened = <Uri>[];
+      await tester.pumpWidget(
+        _tile(
+          store: _Store(enabled: true),
+          answer: () async =>
+              ++checks == 1 ? const UpdateUpToDate() : _releaseWithInstaller(),
+          launcher: (uri) async {
+            opened.add(uri);
+            return opened.length > 1;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-update-check-now')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      final notes = find.widgetWithText(TextButton, 'Release notes');
+      await tester.tap(notes);
+      await tester.pump();
+      expect(
+        find.text('The release page could not be opened.'),
+        findsOneWidget,
+      );
+      await tester.tap(notes);
+      await tester.pump();
+      expect(opened, List.filled(2, _releaseWithInstaller().releaseUri));
+      expect(find.text('The release page could not be opened.'), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, 'Install update'),
+        findsOneWidget,
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'shows download progress, blocks dismissal and allows cancellation',
+    (tester) async {
+      final stream = StreamController<List<int>>();
+      final bytes = [1, 2, 3, 4];
+      final client = MockClient.streaming((request, _) async {
+        if (request.url.pathSegments.last == 'SHA256SUMS') {
+          final sum = utf8.encode(
+            '${sha256.convert(bytes)}  $_installerName\n',
+          );
+          return http.StreamedResponse(Stream.value(sum), 200);
+        }
+        return http.StreamedResponse(
+          stream.stream,
+          200,
+          contentLength: bytes.length,
+        );
+      });
+      await tester.pumpWidget(
+        _tile(
+          store: _Store(enabled: true),
+          answer: () async => _releaseWithInstaller(),
+          installerClient: client,
+          startProcess: (_, _) async =>
+              fail('Cancelled download launched an installer'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-update-check-result')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Install update'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        isNull,
+      );
+      stream.add(bytes.sublist(0, 2));
+      await pumpUntilCondition(
+        tester,
+        () => find.text('Downloading… 50%').evaluate().isNotEmpty,
+      );
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        .5,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel download'));
+      stream.add(bytes.sublist(2));
+      unawaited(stream.close());
+      await pumpUntilCondition(
+        tester,
+        () => find.text('Download cancelled.').evaluate().isNotEmpty,
+      );
+      expect(
+        find.widgetWithText(FilledButton, 'Install update'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextButton, 'Release notes'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
   for (final outcome in ['verified', 'mismatch', 'start-failed']) {
     testWidgets('one-click update handles $outcome', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      final validHash = outcome != 'mismatch';
+      var validHash = outcome != 'mismatch';
       final bytes = utf8.encode('installer fixture');
-      final hash = sha256.convert(validHash ? bytes : [0]).toString();
       var launches = 0;
+      final opened = <Uri>[];
       final client = MockClient((request) async {
         if (request.url.pathSegments.last == 'SHA256SUMS') {
+          final hash = sha256.convert(validHash ? bytes : [0]);
           return http.Response('$hash  $_installerName\n', 200);
         }
         return http.Response.bytes(bytes, 200);
@@ -250,6 +365,10 @@ void main() {
           store: _Store(enabled: true),
           answer: () async => _releaseWithInstaller(),
           installerClient: client,
+          launcher: (uri) async {
+            opened.add(uri);
+            return true;
+          },
           startProcess: (path, arguments) async {
             launches++;
             expect(await File(path).readAsBytes(), bytes);
@@ -268,6 +387,8 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
+      await tester.tap(find.byKey(const Key('settings-update-check-result')));
+      await tester.pumpAndSettle();
       final button = find.byKey(const Key('settings-update-check-download'));
       await tester.tap(button);
       await tester.tap(button);
@@ -281,7 +402,35 @@ void main() {
         tester,
         () => find.text(expected).evaluate().isNotEmpty,
       );
+      await pumpUntilCondition(
+        tester,
+        () => find
+            .widgetWithText(TextButton, 'Download manually')
+            .evaluate()
+            .isNotEmpty,
+      );
       expect(launches, validHash ? 1 : 0);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(button, outcome == 'verified' ? findsNothing : findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Download manually'));
+      await tester.pump();
+      expect(opened, [_releaseWithInstaller().releaseUri]);
+      if (outcome == 'mismatch') {
+        validHash = true;
+        await tester.tap(button);
+        await pumpUntilCondition(
+          tester,
+          () =>
+              launches == 1 &&
+              find
+                  .widgetWithText(TextButton, 'Download manually')
+                  .evaluate()
+                  .isNotEmpty,
+        );
+        expect(button, findsNothing);
+      }
+      await tester.tap(find.widgetWithText(TextButton, 'Close'));
+      await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     });

@@ -4,12 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app_providers.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'update_check_service.dart';
-import 'update_install_action.dart';
+import 'update_install_dialog.dart';
 
 final class DesktopUpdateBanner extends ConsumerStatefulWidget {
-  const DesktopUpdateBanner({super.key, required this.child});
+  const DesktopUpdateBanner({
+    super.key,
+    required this.child,
+    this.navigatorKey,
+  });
 
   final Widget child;
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   ConsumerState<DesktopUpdateBanner> createState() =>
@@ -24,44 +29,37 @@ final class _DesktopUpdateBannerState
   Widget build(BuildContext context) {
     if (!isDesktopUpdateCheckPlatform) return widget.child;
     final release = ref.watch(latestBuildProvider).valueOrNull;
-    if (release is! UpdateAvailable ||
-        release.buildNumber == _dismissedBuild ||
-        release.installerAssetUri == null ||
-        release.sha256SumsAssetUri == null) {
-      return widget.child;
-    }
     final strings = AppLocalizations.of(context);
-    final state = ref.watch(updateInstallStateProvider);
-    final busy =
-        state is UpdateInstallDownloading || state is UpdateInstallInstalling;
     return Column(
       children: [
-        Material(
-          child: SafeArea(
-            bottom: false,
-            child: MaterialBanner(
-              key: const Key('desktop-update-banner'),
-              content: Text(
-                strings.settingsUpdateCheckAvailable(
-                  release.buildNumber,
-                  release.name,
+        if (release is UpdateAvailable &&
+            release.buildNumber != _dismissedBuild &&
+            hasDesktopInstaller(release) &&
+            !ref.watch(updateDialogVisibleProvider))
+          Material(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            child: SafeArea(
+              bottom: false,
+              child: ListTile(
+                key: const Key('desktop-update-banner'),
+                dense: true,
+                leading: const Icon(Icons.system_update_alt_rounded),
+                title: Text(strings.settingsUpdateOfferTitle(release.name)),
+                onTap: () => showUpdateInstallDialog(
+                  widget.navigatorKey?.currentState?.overlay?.context ??
+                      context,
+                  ref,
+                  release,
+                ),
+                trailing: TextButton(
+                  key: const Key('desktop-update-dismiss'),
+                  onPressed: () =>
+                      setState(() => _dismissedBuild = release.buildNumber),
+                  child: Text(strings.close),
                 ),
               ),
-              forceActionsBelow: true,
-              actions: [
-                UpdateInstallAction(release: release),
-                TextButton(
-                  onPressed: busy
-                      ? null
-                      : () => setState(
-                          () => _dismissedBuild = release.buildNumber,
-                        ),
-                  child: Text(strings.settingsUpdateCheckDownloadDismiss),
-                ),
-              ],
             ),
           ),
-        ),
         Expanded(child: widget.child),
       ],
     );

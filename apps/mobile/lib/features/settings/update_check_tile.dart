@@ -7,10 +7,9 @@ import '../../app_providers.dart';
 import '../../core/app_version.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'update_check_service.dart';
-import 'update_installer_service.dart';
-import 'update_install_action.dart';
+import 'update_install_dialog.dart';
 
-/// Update preferences and the same one-click action shown by the desktop banner.
+/// Update preferences and the release offered by the desktop banner.
 final class UpdateCheckSettingsTile extends ConsumerWidget {
   const UpdateCheckSettingsTile({super.key});
 
@@ -20,6 +19,8 @@ final class UpdateCheckSettingsTile extends ConsumerWidget {
     final enabled = ref.watch(updateCheckEnabledProvider);
     final answer = ref.watch(latestBuildProvider);
     final available = answer.valueOrNull;
+    final installable =
+        available is UpdateAvailable && hasDesktopInstaller(available);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -40,7 +41,7 @@ final class UpdateCheckSettingsTile extends ConsumerWidget {
               key: const Key('settings-update-check-now'),
               onPressed: answer.isLoading
                   ? null
-                  : () => ref.invalidate(latestBuildProvider),
+                  : () => _checkNow(context, ref),
               icon: const Icon(Icons.refresh_rounded),
               label: Text(strings.settingsUpdateCheckNow),
             ),
@@ -57,21 +58,38 @@ final class UpdateCheckSettingsTile extends ConsumerWidget {
             // screen, the same reason the account list uses a quiet
             // placeholder.
             subtitle: Text(_subtitle(strings, answer)),
-            trailing: available is UpdateAvailable
-                ? TextButton(
+            onTap: installable
+                ? () => showUpdateInstallDialog(context, ref, available)
+                : null,
+            trailing: available is! UpdateAvailable
+                ? null
+                : installable
+                ? const Icon(Icons.chevron_right)
+                : TextButton(
                     key: const Key('settings-update-check-open'),
                     onPressed: () =>
                         unawaited(_open(context, ref, available.releaseUri)),
                     child: Text(strings.settingsUpdateCheckOpen),
-                  )
-                : null,
+                  ),
           ),
-        if (available is UpdateAvailable &&
-            canDownloadAndInstallUpdate &&
-            available.installerAssetUri != null)
-          UpdateInstallAction(release: available),
       ],
     );
+  }
+
+  Future<void> _checkNow(BuildContext context, WidgetRef ref) async {
+    UpdateCheckResult? release;
+    try {
+      release = await ref.refresh(latestBuildProvider.future);
+    } catch (_) {
+      return; // The result row displays the check error.
+    }
+    if (context.mounted &&
+        ModalRoute.isCurrentOf(context) == true &&
+        ref.read(updateCheckEnabledProvider) &&
+        release is UpdateAvailable &&
+        hasDesktopInstaller(release)) {
+      await showUpdateInstallDialog(context, ref, release);
+    }
   }
 
   String _subtitle(

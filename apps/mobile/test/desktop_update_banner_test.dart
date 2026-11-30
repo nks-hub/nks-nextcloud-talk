@@ -75,9 +75,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(checks, 1);
     expect(find.byKey(const Key('desktop-update-banner')), findsOneWidget);
-    expect(find.text('Update and restart'), findsOneWidget);
+    expect(find.text('OwnTalk 2.0.0 is available'), findsOneWidget);
     expect(find.text('Conversation'), findsOneWidget);
-    await tester.tap(find.text('Not now'));
+    await tester.tap(find.byKey(const Key('desktop-update-dismiss')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('desktop-update-banner')), findsNothing);
     expect(find.text('Conversation'), findsOneWidget);
@@ -98,7 +98,8 @@ void main() {
           navigatorKey: navigator,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          builder: (_, child) => DesktopUpdateBanner(child: child!),
+          builder: (_, child) =>
+              DesktopUpdateBanner(navigatorKey: navigator, child: child!),
           home: const Scaffold(),
         ),
       ),
@@ -116,7 +117,13 @@ void main() {
     pending.complete(_release);
     await tester.pumpAndSettle();
     expect(find.text('unfinished message'), findsOneWidget);
-    await tester.tap(find.text('Not now'));
+    await tester.tap(find.byKey(const Key('desktop-update-banner')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byKey(const Key('desktop-update-banner')), findsNothing);
+    await tester.tap(find.widgetWithText(TextButton, 'Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('desktop-update-dismiss')));
     await tester.pumpAndSettle();
     expect(find.text('unfinished message'), findsOneWidget);
     expect(navigator.currentState!.canPop(), isTrue);
@@ -153,16 +160,25 @@ void main() {
       ProviderScope(
         overrides: [latestBuildProvider.overrideWith((ref) async => _release)],
         child: localizedTestApp(
-          home: const MediaQuery(
-            data: MediaQueryData(textScaler: TextScaler.linear(2)),
-            child: DesktopUpdateBanner(child: Scaffold()),
-          ),
+          locale: const Locale('cs'),
+          textScale: 2,
+          home: const DesktopUpdateBanner(child: Scaffold()),
         ),
       ),
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Update and restart'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('desktop-update-banner')));
+    await tester.pumpAndSettle();
+    expect(find.text('Je k dispozici OwnTalk 2.0.0'), findsOneWidget);
+    for (final action in [
+      'Zavřít',
+      'Změny ve verzi',
+      'Nainstalovat aktualizaci',
+    ]) {
+      expect(find.text(action).hitTestable(), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });
 }

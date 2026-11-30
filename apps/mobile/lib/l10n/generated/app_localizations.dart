@@ -3080,11 +3080,23 @@ abstract class AppLocalizations {
   /// **'GitHub could not be asked. Try again later.'**
   String get settingsUpdateCheckFailed;
 
+  /// No description provided for @settingsUpdateOfferTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is available'**
+  String settingsUpdateOfferTitle(String name);
+
   /// No description provided for @settingsUpdateCheckOpen.
   ///
   /// In en, this message translates to:
-  /// **'Open release'**
+  /// **'Release notes'**
   String get settingsUpdateCheckOpen;
+
+  /// No description provided for @settingsUpdateManualDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download manually'**
+  String get settingsUpdateManualDownload;
 
   /// No description provided for @settingsUpdateCheckOpenFailed.
   ///
@@ -3095,7 +3107,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUpdateCheckDownloadInstall.
   ///
   /// In en, this message translates to:
-  /// **'Update and restart'**
+  /// **'Install update'**
   String get settingsUpdateCheckDownloadInstall;
 
   /// No description provided for @settingsUpdateCheckDownloadConfirmTitle.
@@ -3173,7 +3185,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUpdateCheckInstallConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'This installs the new build. OwnTalk closes to finish and opens again by itself.'**
+  /// **'The installer will restart OwnTalk. Your conversations and accounts will be kept.'**
   String get settingsUpdateCheckInstallConfirmBody;
 
   /// No description provided for @settingsUpdateCheckInstallConfirmAction.

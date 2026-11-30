@@ -1671,14 +1671,22 @@ class AppLocalizationsCs extends AppLocalizations {
       'GitHubu se nepodařilo zeptat. Zkuste to prosím později.';
 
   @override
-  String get settingsUpdateCheckOpen => 'Otevřít vydání';
+  String settingsUpdateOfferTitle(String name) {
+    return 'Je k dispozici $name';
+  }
+
+  @override
+  String get settingsUpdateCheckOpen => 'Změny ve verzi';
+
+  @override
+  String get settingsUpdateManualDownload => 'Stáhnout ručně';
 
   @override
   String get settingsUpdateCheckOpenFailed =>
       'Stránku vydání se nepodařilo otevřít.';
 
   @override
-  String get settingsUpdateCheckDownloadInstall => 'Aktualizovat a restartovat';
+  String get settingsUpdateCheckDownloadInstall => 'Nainstalovat aktualizaci';
 
   @override
   String get settingsUpdateCheckDownloadConfirmTitle => 'Stáhnout novou verzi?';
@@ -1723,7 +1731,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get settingsUpdateCheckInstallConfirmBody =>
-      'Nainstaluje se nová verze. OwnTalk se kvůli dokončení zavře a sám se zase otevře.';
+      'Instalátor restartuje OwnTalk. Vaše konverzace a účty zůstanou uložené.';
 
   @override
   String get settingsUpdateCheckInstallConfirmAction => 'Nainstalovat';

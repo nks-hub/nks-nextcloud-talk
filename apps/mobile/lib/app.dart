@@ -43,6 +43,7 @@ final class _PlatformRouteSink with WidgetsBindingObserver {
 }
 
 final class _NextcloudTalkAppState extends ConsumerState<NextcloudTalkApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
   final _PlatformRouteSink _routeSink = _PlatformRouteSink();
 
   @override
@@ -72,6 +73,7 @@ final class _NextcloudTalkAppState extends ConsumerState<NextcloudTalkApp> {
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       debugShowCheckedModeBanner: false,
       restorationScopeId: 'nks_nextcloud_talk',
+      navigatorKey: _navigatorKey,
       theme: AppTheme.light(seedColor: serverSeed),
       darkTheme: AppTheme.dark(seedColor: serverSeed),
       themeMode: ref.watch(themeModeProvider),
@@ -83,7 +85,8 @@ final class _NextcloudTalkAppState extends ConsumerState<NextcloudTalkApp> {
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       navigatorObservers: ref.watch(telemetryNavigatorObserversProvider),
-      builder: (context, child) => DesktopUpdateBanner(child: child!),
+      builder: (context, child) =>
+          DesktopUpdateBanner(navigatorKey: _navigatorKey, child: child!),
       home: const ConversationShortcutsHost(
         // The share host is ABOVE the lock gate on purpose: the gate replaces
         // its child while the app is locked, and an unmounted host

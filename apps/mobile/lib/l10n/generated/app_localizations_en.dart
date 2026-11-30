@@ -1670,14 +1670,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'GitHub could not be asked. Try again later.';
 
   @override
-  String get settingsUpdateCheckOpen => 'Open release';
+  String settingsUpdateOfferTitle(String name) {
+    return '$name is available';
+  }
+
+  @override
+  String get settingsUpdateCheckOpen => 'Release notes';
+
+  @override
+  String get settingsUpdateManualDownload => 'Download manually';
 
   @override
   String get settingsUpdateCheckOpenFailed =>
       'The release page could not be opened.';
 
   @override
-  String get settingsUpdateCheckDownloadInstall => 'Update and restart';
+  String get settingsUpdateCheckDownloadInstall => 'Install update';
 
   @override
   String get settingsUpdateCheckDownloadConfirmTitle =>
@@ -1723,7 +1731,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsUpdateCheckInstallConfirmBody =>
-      'This installs the new build. OwnTalk closes to finish and opens again by itself.';
+      'The installer will restart OwnTalk. Your conversations and accounts will be kept.';
 
   @override
   String get settingsUpdateCheckInstallConfirmAction => 'Install';
