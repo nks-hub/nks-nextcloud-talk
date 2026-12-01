@@ -50,6 +50,32 @@ void main() {
       original.dispose();
     }
   });
+  test('thins a long animation to 32 frames and keeps its length', () async {
+    final gif = BytesBuilder()
+      ..add('GIF89a'.codeUnits)
+      ..add([1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255]);
+    for (var i = 0; i < 70; i++) {
+      gif
+        ..add([0x21, 0xF9, 4, 0, 2, 0, 0, 0])
+        ..add([0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2])
+        ..add([i.isEven ? 0x44 : 0x4C, 1, 0]);
+    }
+    gif.addByte(0x3B);
+    final result = await importSticker(gif.takeBytes());
+    expect(StickerPng.inspect(result).frames, 24);
+    final codec = await ui.instantiateImageCodec(result);
+    var length = Duration.zero;
+    try {
+      for (var i = 0; i < 24; i++) {
+        final frame = await codec.getNextFrame();
+        length += frame.duration;
+        frame.image.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
+    expect(length.inMilliseconds, 70 * 20);
+  });
   test('imports transparent WebP and rejects other files', () async {
     final input = base64Decode(
       'UklGRiAAAABXRUJQVlA4TBQAAAAvA8AAEA8wZPM/MvMf8BiBiP6HAA==',

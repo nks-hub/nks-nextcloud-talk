@@ -103,7 +103,7 @@
   "stickerAddOwn": "Add a sticker",
   "stickerImportFile": "Import a finished sticker",
   "stickerImportHint": "PNG, APNG, WebP or GIF",
-  "stickerImportError": "Choose a PNG, WebP or GIF up to 24 MB. Animations can have up to 32 frames.",
+  "stickerImportError": "Choose a PNG, WebP or GIF up to 24 MB.",
   "stickerEditorTitle": "Create sticker",
   "stickerSelectObject": "Select object",
   "stickerAddMask": "Brush in",

@@ -38,7 +38,7 @@ Future<Uint8List> importSticker(Uint8List bytes) async {
             throw const FormatException('Invalid animation control');
           }
           expectedFrames = data.getUint32(offset + 8);
-          if (expectedFrames < 1 || expectedFrames > 32) {
+          if (expectedFrames < 1 || expectedFrames > _inputFrameLimit) {
             throw const FormatException('Unsupported frame count');
           }
           break;
@@ -87,15 +87,31 @@ Future<Uint8List> importSticker(Uint8List bytes) async {
   throw const FormatException('Sticker exceeds library size');
 }
 
+const _inputFrameLimit = 512;
+
 Future<Uint8List?> _encode(ui.Codec codec) async {
   final count = codec.frameCount;
-  if (count < 1 || count > 32) {
+  if (count < 1 || count > _inputFrameLimit) {
     throw const FormatException('Unsupported frame count');
   }
-  final animation = StickerAnimationEncoder(count, codec.repetitionCount + 1);
+  // A sticker holds 32 frames. A longer animation keeps every step-th one,
+  // shown for as long as the frames it stands for.
+  final step = (count / 32).ceil();
+  final animation = StickerAnimationEncoder(
+    (count / step).ceil(),
+    codec.repetitionCount + 1,
+  );
+  Uint8List? kept;
+  var shown = Duration.zero;
   for (var i = 0; i < count; i++) {
     final frame = await codec.getNextFrame();
     try {
+      if (i % step != 0) {
+        shown += frame.duration;
+        continue;
+      }
+      if (kept != null) animation.add(kept, shown);
+      shown = frame.duration;
       final recorder = ui.PictureRecorder();
       ui.Canvas(recorder).drawImage(frame.image, ui.Offset.zero, ui.Paint());
       final picture = recorder.endRecording();
@@ -113,7 +129,7 @@ Future<Uint8List?> _encode(ui.Codec codec) async {
           if (count == 1) {
             return png.length <= StickerLibrary.maxItemBytes ? png : null;
           }
-          animation.add(png, frame.duration);
+          kept = png;
         } finally {
           rendered.dispose();
         }
@@ -123,7 +139,11 @@ Future<Uint8List?> _encode(ui.Codec codec) async {
     } finally {
       frame.image.dispose();
     }
-    if (animation.size + 12 > StickerLibrary.maxItemBytes) return null;
+    if (animation.size + kept.length + 12 >
+        StickerLibrary.maxItemBytes) {
+      return null;
+    }
   }
+  animation.add(kept!, shown);
   return animation.finish();
 }

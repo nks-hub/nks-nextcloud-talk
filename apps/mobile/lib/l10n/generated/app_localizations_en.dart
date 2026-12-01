@@ -330,8 +330,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stickerImportHint => 'PNG, APNG, WebP or GIF';
 
   @override
-  String get stickerImportError =>
-      'Choose a PNG, WebP or GIF up to 24 MB. Animations can have up to 32 frames.';
+  String get stickerImportError => 'Choose a PNG, WebP or GIF up to 24 MB.';
 
   @override
   String get stickerEditorTitle => 'Create sticker';

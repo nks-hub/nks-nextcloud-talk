@@ -665,7 +665,7 @@ abstract class AppLocalizations {
   /// No description provided for @stickerImportError.
   ///
   /// In en, this message translates to:
-  /// **'Choose a PNG, WebP or GIF up to 24 MB. Animations can have up to 32 frames.'**
+  /// **'Choose a PNG, WebP or GIF up to 24 MB.'**
   String get stickerImportError;
 
   /// No description provided for @stickerEditorTitle.

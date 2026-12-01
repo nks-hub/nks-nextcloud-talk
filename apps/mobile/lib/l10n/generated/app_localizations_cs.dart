@@ -333,8 +333,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get stickerImportHint => 'PNG, APNG, WebP nebo GIF';
 
   @override
-  String get stickerImportError =>
-      'Vyber PNG, WebP nebo GIF do 24 MB. Animace může mít až 32 snímků.';
+  String get stickerImportError => 'Vyber PNG, WebP nebo GIF do 24 MB.';
 
   @override
   String get stickerEditorTitle => 'Vytvořit nálepku';

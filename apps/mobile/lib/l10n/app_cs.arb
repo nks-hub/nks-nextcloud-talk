@@ -103,7 +103,7 @@
   "stickerAddOwn": "Přidat nálepku",
   "stickerImportFile": "Importovat hotovou nálepku",
   "stickerImportHint": "PNG, APNG, WebP nebo GIF",
-  "stickerImportError": "Vyber PNG, WebP nebo GIF do 24 MB. Animace může mít až 32 snímků.",
+  "stickerImportError": "Vyber PNG, WebP nebo GIF do 24 MB.",
   "stickerEditorTitle": "Vytvořit nálepku",
   "stickerSelectObject": "Vybrat objekt",
   "stickerAddMask": "Přidat štětcem",
