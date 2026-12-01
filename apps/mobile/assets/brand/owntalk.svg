@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>OwnTalk</title>
+  <rect id="tile" width="128" height="128" rx="28" fill="#2B213E"/>
+  <g id="talk" transform="translate(64 64) scale(0.9) translate(-63 -65)">
+    <path id="reply" fill="#A479F0" d="M31 18H59Q72 18 72 31V45Q72 58 59 58H40L26 72V57.4Q18 54.5 18 45V31Q18 18 31 18Z"/>
+    <path id="gap" fill="#2B213E" stroke="#2B213E" stroke-width="10" stroke-linejoin="round" d="M56 44H94Q108 44 108 58V80Q108 90 101 93V112L80 95H56Q42 95 42 81V58Q42 44 56 44Z"/>
+    <path id="depth" fill="#BEACDA" d="M56 44H94Q108 44 108 58V80Q108 90 101 93V112L80 95H56Q42 95 42 81V58Q42 44 56 44Z"/>
+    <path id="bubble" fill="#FAF7FF" d="M60 44H94Q108 44 108 58V76Q108 86 101 89V107L80 90H60Q46 90 46 76V58Q46 44 60 44Z"/>
+    <path id="typing" fill="#2B213E" d="M62 62a5 5 0 1 0 0 10a5 5 0 1 0 0-10ZM77 62a5 5 0 1 0 0 10a5 5 0 1 0 0-10ZM92 62a5 5 0 1 0 0 10a5 5 0 1 0 0-10Z"/>
+  </g>
+</svg>
