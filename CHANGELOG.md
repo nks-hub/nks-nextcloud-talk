@@ -8,6 +8,12 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## 1.3.3 (134) — 1 December 2026
+
+- A sticker placed on a message can reach past its edge and be as wide as the message. Its centre stays on the message, and the placement dialog leaves room around the message so you can see the overhang.
+- A GIF, a WebP or an animated PNG longer than 32 frames can be imported as a sticker. The import drops frames evenly and keeps the original length.
+- The app icon is now two speech bubbles on the dark tile that OwnNotes uses. Android 13 and later can tint it to match the system theme.
+
 ## 1.3.2 (133) — 30 November 2026
 
 - Move, resize or rotate a sticker before placing it. Picking a sticker while replying attaches it to the message you are replying to. If the server does not support sticker layers, you can choose to send it as a separate reply.
