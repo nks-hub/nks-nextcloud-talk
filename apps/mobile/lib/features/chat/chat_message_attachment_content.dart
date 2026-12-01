@@ -553,7 +553,8 @@ Future<T> _withDownloadNotice<T>(
   Future<T> Function(ChatDownloadProgress onProgress) run, {
   int? expectedBytes,
 }) async {
-  final overlay = Overlay.of(context);
+  // The notice belongs to the whole screen, not to the timeline's overlay.
+  final overlay = Navigator.of(context).overlay!;
   final progress = ValueNotifier<({int received, int? total})>((
     received: 0,
     total: null,

@@ -192,7 +192,9 @@ Future<void> showChatContextMenu({
 }) async {
   final nonEmpty = groups.where((group) => group.isNotEmpty).toList();
   if (nonEmpty.isEmpty) return;
-  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+  // The menu opens in the navigator's overlay, not in the timeline's own.
+  final overlay =
+      Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
   final local = overlay.globalToLocal(position);
   final chosen = await showMenu<ChatContextMenuEntry>(
     context: context,

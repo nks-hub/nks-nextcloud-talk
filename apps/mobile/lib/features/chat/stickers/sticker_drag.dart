@@ -344,6 +344,7 @@ class StickerDropTarget extends StatelessWidget {
                         listenable: drag,
                         child: drag.lifted.preview,
                         builder: (context, preview) => Stack(
+                          clipBehavior: Clip.none,
                           children: [
                             if (!box.biggest.isEmpty)
                               StickerOnSurface(

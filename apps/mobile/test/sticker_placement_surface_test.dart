@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_surface.dart';
 import 'package:nextcloudtalk/features/owntalk_extensions/owntalk_extensions_service.dart';
@@ -130,41 +132,86 @@ void main() {
     },
   );
 
-  test('rotated stickers remain within the message on mobile and desktop', () {
-    for (final box in [
-      const Size(60, 185),
-      const Size(180, 26),
-      const Size(360, 450),
-    ]) {
-      for (final angle in [-135.0, 0.0, 90.0, 45.0]) {
-        for (final left in [0.0, 0.5, 1.0]) {
-          final position = StickerPosition(
-            x: left,
-            y: 0,
-            scale: 1,
-            rotation: angle,
-          );
-          final rect = position.bounds(box);
-          final transform = Matrix4.rotationZ(angle * 3.141592653589793 / 180);
-          final centered = Rect.fromCenter(
-            center: Offset.zero,
-            width: rect.width,
-            height: rect.height,
-          );
-          final rotated = MatrixUtils.transformRect(
-            transform,
-            centered,
-          ).shift(rect.center);
-          expect(
-            (Offset.zero & box).inflate(.00001).contains(rotated.topLeft),
-            isTrue,
-          );
-          expect(
-            (Offset.zero & box).inflate(.00001).contains(rotated.bottomRight),
-            isTrue,
-          );
-        }
-      }
-    }
+  test('a sticker keeps its centre on the message and may hang over it', () {
+    const line = Size(180, 26);
+    const corner = StickerPosition(x: 1, y: 0, scale: .5);
+    expect(corner.bounds(line), const Rect.fromLTWH(135, -45, 90, 90));
+    expect(corner.overhangs(line), isTrue);
+    const photo = Size(360, 450);
+    const inside = StickerPosition(x: .5, y: .5, scale: .25);
+    expect(inside.overhangs(photo), isFalse);
+    // Turned by 45°, the same sticker at the edge reaches past it.
+    expect(inside.change(x: .13, rotation: 0).overhangs(photo), isFalse);
+    expect(inside.change(x: .13, rotation: 45).overhangs(photo), isTrue);
+  });
+
+  testWidgets('the part past the message paints above the next rows', (
+    tester,
+  ) async {
+    final link = LayerLink();
+    const size = Size(180, 26);
+    const position = StickerPosition(x: .5, y: .5, scale: .5);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Padding(
+            padding: const EdgeInsets.all(100),
+            child: RepaintBoundary(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  CompositedTransformTarget(
+                    link: link,
+                    child: SizedBox.fromSize(
+                      size: size,
+                      child: const ColoredBox(color: Color(0xFF0000FF)),
+                    ),
+                  ),
+                  CompositedTransformFollower(
+                    link: link,
+                    child: SizedBox.fromSize(
+                      size: size,
+                      child: ClipPath(
+                        clipper: const StickerOverhangClip(),
+                        clipBehavior: Clip.hardEdge,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            StickerOnSurface(
+                              position: position,
+                              size: size,
+                              child: const ColoredBox(color: Color(0xFFFF0000)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byType(RepaintBoundary).first,
+    );
+    late ByteData pixels;
+    await tester.runAsync(() async {
+      // The layer spans the painted bounds: 45 px of sticker above the row.
+      final image = await (boundary.debugLayer! as OffsetLayer).toImage(
+        const Rect.fromLTWH(0, -32, 180, 90),
+      );
+      pixels = (await image.toByteData())!;
+      image.dispose();
+    });
+    int at(int x, int y) => pixels.getUint32((y * 180 + x) * 4);
+    expect(at(90, 10), 0xFF0000FF, reason: 'sticker above the message');
+    expect(at(90, 45), 0x0000FFFF, reason: 'message, not painted twice');
+    expect(at(90, 80), 0xFF0000FF, reason: 'sticker below the message');
+    expect(at(10, 10), 0, reason: 'nothing beside the sticker');
   });
 }

@@ -558,46 +558,51 @@ final class _ChatTimeline extends StatelessWidget {
           16.0,
           (box.maxWidth - _chatContentMaxWidth) / 2,
         );
-        return CustomScrollView(
-          key: const Key('chat-message-list'),
-          controller: controller,
-          reverse: true,
-          center: centreKey,
-          slivers: [
-            // Keep both slivers in place as newer rows arrive. At offset zero
-            // the empty sliver is below the viewport, so the centre owns the gap.
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalInset,
-                0,
-                horizontalInset,
-                historyAnchored ? 12 : 0,
-              ),
-              sliver: SliverList(
-                // This sliver grows down from the centre, so its first child
-                // sits right under the anchor: the oldest of the newer rows.
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) => buildAt(context, anchorIndex + 1 + index),
-                  childCount: newerCount,
+        // Its own overlay, so a sticker that hangs over its message paints
+        // above the other rows and still stops at the edge of the timeline.
+        return Overlay.wrap(
+          child: CustomScrollView(
+            key: const Key('chat-message-list'),
+            controller: controller,
+            reverse: true,
+            center: centreKey,
+            slivers: [
+              // Keep both slivers in place as newer rows arrive. At offset zero
+              // the empty sliver is below the viewport, so the centre owns the gap.
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalInset,
+                  0,
+                  horizontalInset,
+                  historyAnchored ? 12 : 0,
+                ),
+                sliver: SliverList(
+                  // This sliver grows down from the centre, so its first child
+                  // sits right under the anchor: the oldest of the newer rows.
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) =>
+                        buildAt(context, anchorIndex + 1 + index),
+                    childCount: newerCount,
+                  ),
                 ),
               ),
-            ),
-            SliverPadding(
-              key: centreKey,
-              padding: EdgeInsets.fromLTRB(
-                horizontalInset,
-                12,
-                horizontalInset,
-                historyAnchored ? 0 : 12,
-              ),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) => buildAt(context, anchorIndex - index),
-                  childCount: anchorIndex + 1,
+              SliverPadding(
+                key: centreKey,
+                padding: EdgeInsets.fromLTRB(
+                  horizontalInset,
+                  12,
+                  horizontalInset,
+                  historyAnchored ? 0 : 12,
+                ),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) => buildAt(context, anchorIndex - index),
+                    childCount: anchorIndex + 1,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );

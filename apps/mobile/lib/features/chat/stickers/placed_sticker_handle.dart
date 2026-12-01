@@ -5,14 +5,17 @@ class _PlacedStickerHandle extends StatefulWidget {
     super.key,
     required this.item,
     required this.size,
+    required this.surface,
     required this.child,
+    required this.overhang,
     required this.onReveal,
     required this.onDetails,
     required this.onMove,
   });
   final PlacedSticker item;
   final Size size;
-  final Widget child;
+  final LayerLink surface;
+  final Widget child, overhang;
   final VoidCallback onReveal, onDetails;
   final Future<void> Function(StickerPosition) onMove;
   @override
@@ -25,6 +28,7 @@ class _PlacedStickerHandleState extends State<_PlacedStickerHandle> {
   Offset startPoint = Offset.zero, startVector = Offset.zero;
   StickerPosition? start, preview;
   bool held = false, changed = false, writing = false;
+  final _overhang = OverlayPortalController();
 
   void _start(LongPressStartDetails d) {
     if (writing) return;
@@ -153,33 +157,71 @@ class _PlacedStickerHandleState extends State<_PlacedStickerHandle> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
+    final position = preview ?? widget.item.position;
+    final over = position.overhangs(widget.size);
+    if (over != _overhang.isShowing) over ? _overhang.show() : _overhang.hide();
     return StickerOnSurface(
-      position: preview ?? widget.item.position,
+      position: position,
       size: widget.size,
-      child: Semantics(
-        button: true,
-        label: strings.stickerDetails,
-        onLongPress: widget.onDetails,
-        child: Listener(
-          onPointerDown: (event) {
-            if (!held && primary == null && event.buttons == kPrimaryButton) {
-              primary = event.pointer;
-            }
-          },
-          onPointerUp: (event) {
-            if (!held && event.pointer == primary) primary = null;
-          },
-          onPointerCancel: (event) {
-            if (!held && event.pointer == primary) primary = null;
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onDetails,
-            onDoubleTap: widget.onReveal,
-            onLongPressStart: _start,
-            onLongPressEnd: (_) => _end(),
-            onSecondaryTap: widget.onDetails,
-            child: widget.child,
+      // The message clips its own layer and later rows paint over it. The
+      // part past the edge is repeated above the whole timeline.
+      // shortcut: that part does not take touches, upgrade when a sticker
+      // needs to be grabbed outside its message.
+      child: OverlayPortal(
+        controller: _overhang,
+        overlayChildBuilder: (_) => Align(
+          alignment: Alignment.topLeft,
+          child: CompositedTransformFollower(
+            link: widget.surface,
+            showWhenUnlinked: false,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: SizedBox.fromSize(
+                  size: widget.size,
+                  child: ClipPath(
+                    clipper: const StickerOverhangClip(),
+                    clipBehavior: Clip.hardEdge,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        StickerOnSurface(
+                          position: position,
+                          size: widget.size,
+                          child: widget.overhang,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        child: Semantics(
+          button: true,
+          label: strings.stickerDetails,
+          onLongPress: widget.onDetails,
+          child: Listener(
+            onPointerDown: (event) {
+              if (!held && primary == null && event.buttons == kPrimaryButton) {
+                primary = event.pointer;
+              }
+            },
+            onPointerUp: (event) {
+              if (!held && event.pointer == primary) primary = null;
+            },
+            onPointerCancel: (event) {
+              if (!held && event.pointer == primary) primary = null;
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onDetails,
+              onDoubleTap: widget.onReveal,
+              onLongPressStart: _start,
+              onLongPressEnd: (_) => _end(),
+              onSecondaryTap: widget.onDetails,
+              child: widget.child,
+            ),
           ),
         ),
       ),

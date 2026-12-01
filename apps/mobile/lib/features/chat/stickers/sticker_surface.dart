@@ -378,6 +378,7 @@ class _TargetView extends StatefulWidget {
 class _TargetState extends State<_TargetView> {
   final _previewKey = GlobalKey();
   final _compositeKey = GlobalKey();
+  final _surface = LayerLink();
   bool hidden = false;
   @override
   void initState() {
@@ -475,41 +476,50 @@ class _TargetState extends State<_TargetView> {
                 ),
                 Positioned.fill(
                   child: LayoutBuilder(
-                    builder: (context, box) => Stack(
-                      children: [
-                        for (final item in visible)
-                          _PlacedStickerHandle(
-                            key: ValueKey(
-                              'sticker-overlay-${widget.id}-${item.id}',
-                            ),
-                            item: item,
-                            size: box.biggest,
-                            onReveal: () => setState(() => hidden = true),
-                            onDetails: () => _showStickerDetails(
-                              context,
-                              widget.account,
-                              room,
-                              widget.id,
-                              widget.data,
-                              selected: item.id,
-                            ),
-                            onMove: (position) async {
-                              await writeStickerLayerOrPlacement(
-                                ref.read(ownTalkExtensionsServiceProvider),
+                    builder: (context, box) => CompositedTransformTarget(
+                      link: _surface,
+                      child: Stack(
+                        children: [
+                          for (final item in visible)
+                            _PlacedStickerHandle(
+                              key: ValueKey(
+                                'sticker-overlay-${widget.id}-${item.id}',
+                              ),
+                              item: item,
+                              size: box.biggest,
+                              surface: _surface,
+                              overhang: _StickerImage(
+                                account: widget.account,
                                 room: room,
                                 item: item,
-                                position: position,
-                              );
-                              placements.moved(item, position);
-                            },
-                            child: _StickerImage(
-                              account: widget.account,
-                              room: room,
-                              item: item,
-                              onTarget: true,
+                              ),
+                              onReveal: () => setState(() => hidden = true),
+                              onDetails: () => _showStickerDetails(
+                                context,
+                                widget.account,
+                                room,
+                                widget.id,
+                                widget.data,
+                                selected: item.id,
+                              ),
+                              onMove: (position) async {
+                                await writeStickerLayerOrPlacement(
+                                  ref.read(ownTalkExtensionsServiceProvider),
+                                  room: room,
+                                  item: item,
+                                  position: position,
+                                );
+                                placements.moved(item, position);
+                              },
+                              child: _StickerImage(
+                                account: widget.account,
+                                room: room,
+                                item: item,
+                                onTarget: true,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

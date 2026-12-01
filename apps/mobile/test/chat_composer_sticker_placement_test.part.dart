@@ -294,7 +294,7 @@ void _registerStickerPlacementTests() {
           'canEdit': false,
           'x': .5,
           'y': .5,
-          'scale': .3,
+          'scale': .1,
           'rotation': 70,
         };
         final layers = <String, Map<String, dynamic>>{

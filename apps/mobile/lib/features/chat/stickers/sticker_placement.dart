@@ -72,20 +72,36 @@ class StickerPosition {
   @override
   int get hashCode => Object.hash(x, y, scale, rotation);
 
-  Rect bounds(Size size) {
-    final radians = rotation * math.pi / 180;
-    final extent = math.cos(radians).abs() + math.sin(radians).abs();
-    final side = math.min(size.width * scale, size.shortestSide / extent);
-    final half = math.min(size.shortestSide / 2, side * extent / 2);
-    return Rect.fromCenter(
-      center: Offset(
-        (x * size.width).clamp(half, size.width - half),
-        (y * size.height).clamp(half, size.height - half),
-      ),
-      width: side,
-      height: side,
-    );
+  /// The centre stays on the message; the sticker may reach past its edges.
+  Rect bounds(Size size) => Rect.fromCenter(
+    center: Offset(x * size.width, y * size.height),
+    width: size.width * scale,
+    height: size.width * scale,
+  );
+
+  bool overhangs(Size size) {
+    final rect = bounds(size), radians = rotation * math.pi / 180;
+    final reach =
+        rect.width * (math.cos(radians).abs() + math.sin(radians).abs()) / 2;
+    return rect.center.dx < reach ||
+        rect.center.dy < reach ||
+        rect.center.dx > size.width - reach ||
+        rect.center.dy > size.height - reach;
   }
+}
+
+/// Everything outside the box it clips, for the part of a sticker the
+/// message's own layer cuts off.
+class StickerOverhangClip extends CustomClipper<Path> {
+  const StickerOverhangClip();
+  @override
+  Path getClip(Size size) => Path()
+    ..fillType = PathFillType.evenOdd
+    // A sticker is at most as wide as its message and centred on it.
+    ..addRect((Offset.zero & size).inflate(size.longestSide))
+    ..addRect(Offset.zero & size);
+  @override
+  bool shouldReclip(StickerOverhangClip oldClipper) => false;
 }
 
 class StickerOnSurface extends StatelessWidget {
@@ -146,6 +162,9 @@ class _StickerPlacementEditor extends StatefulWidget {
 class _StickerPlacementEditorState extends State<_StickerPlacementEditor> {
   late StickerPosition position = widget.initial;
   late StickerPosition start;
+  // Room around the message, so a sticker that hangs over its edge shows.
+  static const _margin = 56.0;
+  Size surface = Size.zero;
   Offset origin = Offset.zero;
   Offset handleCenter = Offset.zero;
   Offset handleVector = Offset.zero;
@@ -258,90 +277,95 @@ class _StickerPlacementEditorState extends State<_StickerPlacementEditor> {
             children: [
               Text(strings.stickerPlaceHint),
               const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 240),
-                child: AspectRatio(
-                  aspectRatio: widget.preview?.size.aspectRatio ?? 2.8,
-                  child: LayoutBuilder(
-                    builder: (canvas, box) {
-                      final size = box.biggest;
-                      return GestureDetector(
-                        key: const Key('sticker-placement-canvas'),
-                        onTapUp: (d) => setState(
-                          () => position = position.change(
-                            x: d.localPosition.dx / size.width,
-                            y: d.localPosition.dy / size.height,
-                          ),
-                        ),
-                        onScaleStart: (d) {
-                          start = position;
-                          origin = d.localFocalPoint;
-                        },
-                        onScaleUpdate: (d) {
-                          final delta = d.localFocalPoint - origin;
-                          setState(
-                            () => position = start.change(
-                              x: start.x + delta.dx / size.width,
-                              y: start.y + delta.dy / size.height,
-                              scale: start.scale * d.scale,
-                              rotation: _angle(
-                                start.rotation + d.rotation * 180 / math.pi,
-                              ),
-                            ),
-                          );
-                        },
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: ColoredBox(
-                            color: colors.secondaryContainer,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (widget.preview case final preview?)
-                                  Image.memory(
-                                    preview.bytes,
-                                    fit: BoxFit.fill,
-                                    semanticLabel: widget.target,
-                                  )
-                                else
-                                  Padding(
-                                    padding: const EdgeInsets.all(14),
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        widget.target,
-                                        maxLines: 4,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: colors.onSecondaryContainer,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (d) => setState(
+                  () => position = position.change(
+                    x: (d.localPosition.dx - _margin) / surface.width,
+                    y: (d.localPosition.dy - _margin) / surface.height,
+                  ),
+                ),
+                onScaleStart: (d) {
+                  start = position;
+                  origin = d.localFocalPoint;
+                },
+                onScaleUpdate: (d) {
+                  final delta = d.localFocalPoint - origin;
+                  setState(
+                    () => position = start.change(
+                      x: start.x + delta.dx / surface.width,
+                      y: start.y + delta.dy / surface.height,
+                      scale: start.scale * d.scale,
+                      rotation: _angle(
+                        start.rotation + d.rotation * 180 / math.pi,
+                      ),
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(_margin),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    child: AspectRatio(
+                      aspectRatio: widget.preview?.size.aspectRatio ?? 2.8,
+                      child: LayoutBuilder(
+                        builder: (canvas, box) {
+                          final size = surface = box.biggest;
+                          return Stack(
+                            key: const Key('sticker-placement-canvas'),
+                            fit: StackFit.expand,
+                            clipBehavior: Clip.none,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: ColoredBox(
+                                  color: colors.secondaryContainer,
+                                  child: switch (widget.preview) {
+                                    final preview? => Image.memory(
+                                      preview.bytes,
+                                      fit: BoxFit.fill,
+                                      semanticLabel: widget.target,
+                                    ),
+                                    null => Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          widget.target,
+                                          maxLines: 4,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: colors.onSecondaryContainer,
+                                          ),
                                         ),
                                       ),
                                     ),
+                                  },
+                                ),
+                              ),
+                              StickerOnSurface(
+                                position: position,
+                                size: size,
+                                child: DecoratedBox(
+                                  position: DecorationPosition.foreground,
+                                  decoration: BoxDecoration(
+                                    border: Border.all(
+                                      color: colors.primary,
+                                      width: 1,
+                                    ),
                                   ),
-                                StickerOnSurface(
-                                  position: position,
-                                  size: size,
-                                  child: DecoratedBox(
-                                    position: DecorationPosition.foreground,
-                                    decoration: BoxDecoration(
-                                      border: Border.all(
-                                        color: colors.primary,
-                                        width: 1,
-                                      ),
-                                    ),
-                                    child: StickerImage.memory(
-                                      widget.bytes,
-                                      fit: BoxFit.contain,
-                                    ),
+                                  child: StickerImage.memory(
+                                    widget.bytes,
+                                    fit: BoxFit.contain,
                                   ),
                                 ),
-                                _handle(canvas, size),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+                              ),
+                              _handle(canvas, size),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ),
