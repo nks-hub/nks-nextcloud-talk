@@ -47,7 +47,13 @@ String? guiTestRefusal({
 void requireGuiTestHost() {
   final refusal = guiTestRefusal(
     hostname: Platform.localHostname,
-    environment: Platform.environment,
+    // Mobile app processes do not inherit the Flutter host's environment.
+    environment: {
+      ...Platform.environment,
+      if ((Platform.isAndroid || Platform.isIOS) &&
+          const String.fromEnvironment(guiTestAllowVariable) == '1')
+        guiTestAllowVariable: '1',
+    },
   );
   if (refusal == null) return;
   stderr.writeln(refusal);
