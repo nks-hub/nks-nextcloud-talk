@@ -8,6 +8,13 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## 1.3.4 (135) — 2 December 2026
+
+- When sharing or forwarding, preview the content, search for a conversation by name and confirm the recipient before sending.
+- Avatars now appear in mentions, contact and participant lists, chat notifications and Android sharing shortcuts.
+- Choose whether to attach a clipboard image or send it immediately. The clipboard offer also works on Linux and lets you retry if the image could not be read.
+- On desktop, right-click a message, image or conversation to open a compact menu at the pointer. The conversation header uses the same compact rows.
+
 ## 1.3.3 (134) — 1 December 2026
 
 - A sticker placed on a message can reach past its edge and be as wide as the message. Its centre stays on the message, and the placement dialog leaves room around the message so you can see the overhang.
