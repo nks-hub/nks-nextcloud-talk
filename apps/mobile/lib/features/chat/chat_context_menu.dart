@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/action_menu_item.dart';
 import '../../core/desktop_metrics.dart';
 
 /// One command of the right-click menu over a message.
@@ -210,20 +211,12 @@ Future<void> showChatContextMenu({
       for (var index = 0; index < nonEmpty.length; index++) ...[
         if (index > 0) PopupMenuDivider(height: compact ? 7 : 16),
         for (final entry in nonEmpty[index])
-          PopupMenuItem<ChatContextMenuEntry>(
+          actionMenuItem(
+            context,
             key: entry.key,
             value: entry,
-            height: compact ? 32 : kMinInteractiveDimension,
-            padding: compact
-                ? const EdgeInsets.symmetric(horizontal: 10)
-                : null,
-            child: Row(
-              children: [
-                Icon(entry.icon, size: compact ? 16 : 20),
-                SizedBox(width: compact ? 8 : 12),
-                Flexible(child: Text(entry.label)),
-              ],
-            ),
+            icon: entry.icon,
+            label: entry.label,
           ),
       ],
     ],

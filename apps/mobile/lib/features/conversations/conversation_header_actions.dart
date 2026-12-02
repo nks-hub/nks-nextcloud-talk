@@ -16,6 +16,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/action_menu_item.dart';
+
 /// One action in a conversation header. The same description renders either as
 /// an icon button or as a row of the overflow menu.
 final class ConversationHeaderAction {
@@ -112,15 +114,13 @@ final class _HeaderActionOverflow extends StatelessWidget {
         onSelected: (action) => action.onPressed?.call(),
         itemBuilder: (context) => [
           for (final action in actions)
-            PopupMenuItem<ConversationHeaderAction>(
+            actionMenuItem(
+              context,
               key: action.id,
               value: action,
               enabled: action.onPressed != null,
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(action.icon),
-                title: Text(action.label),
-              ),
+              icon: action.icon,
+              label: action.label,
             ),
         ],
       );
