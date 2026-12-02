@@ -169,6 +169,8 @@
   },
   "gifTab": "GIFy",
   "clipboardImageOfferTitle": "Vložit obrázek ze schránky",
+  "clipboardImageLabel": "Obrázek ze schránky",
+  "clipboardAddToMessage": "Přidat ke zprávě",
   "clipboardImageOfferAttach": "Přidat obrázek ke zprávě",
   "clipboardImageOfferDismiss": "Skrýt obrázek ze schránky",
   "clipboardImageOfferSend": "Odeslat obrázek",

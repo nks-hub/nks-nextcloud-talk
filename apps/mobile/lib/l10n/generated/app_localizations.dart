@@ -1016,6 +1016,18 @@ abstract class AppLocalizations {
   /// **'Paste image from clipboard'**
   String get clipboardImageOfferTitle;
 
+  /// No description provided for @clipboardImageLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Image from clipboard'**
+  String get clipboardImageLabel;
+
+  /// No description provided for @clipboardAddToMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to message'**
+  String get clipboardAddToMessage;
+
   /// No description provided for @clipboardImageOfferAttach.
   ///
   /// In en, this message translates to:

@@ -521,6 +521,12 @@ class AppLocalizationsCs extends AppLocalizations {
   String get clipboardImageOfferTitle => 'Vložit obrázek ze schránky';
 
   @override
+  String get clipboardImageLabel => 'Obrázek ze schránky';
+
+  @override
+  String get clipboardAddToMessage => 'Přidat ke zprávě';
+
+  @override
   String get clipboardImageOfferAttach => 'Přidat obrázek ke zprávě';
 
   @override

@@ -169,6 +169,8 @@
   },
   "gifTab": "GIFs",
   "clipboardImageOfferTitle": "Paste image from clipboard",
+  "clipboardImageLabel": "Image from clipboard",
+  "clipboardAddToMessage": "Add to message",
   "clipboardImageOfferAttach": "Add the image to the message",
   "clipboardImageOfferDismiss": "Dismiss the clipboard image",
   "clipboardImageOfferSend": "Send the image",

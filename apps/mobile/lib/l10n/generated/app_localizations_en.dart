@@ -520,6 +520,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clipboardImageOfferTitle => 'Paste image from clipboard';
 
   @override
+  String get clipboardImageLabel => 'Image from clipboard';
+
+  @override
+  String get clipboardAddToMessage => 'Add to message';
+
+  @override
   String get clipboardImageOfferAttach => 'Add the image to the message';
 
   @override
