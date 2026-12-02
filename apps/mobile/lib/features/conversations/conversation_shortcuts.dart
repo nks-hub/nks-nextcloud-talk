@@ -8,14 +8,15 @@ import 'package:talk_protocol/talk_protocol.dart';
 
 import '../../app_providers.dart';
 import '../../data/app_database.dart';
+import '../push/notification_avatar.dart';
 import '../settings/app_lock/app_lock_controller.dart';
+import 'conversation_avatar.dart';
+import 'conversation_avatar_widget.dart';
 
 /// One launcher shortcut standing for a recently active conversation.
 ///
-/// The payload is only ever the room's public deep link. Nothing
-/// account-scoped leaves the app: the launcher hands the link back the way a
-/// browser would and [DeepLinkResolver] decides which signed-in account, if
-/// any, may open it.
+/// The launcher displays the name and portrait. Opening the public room link
+/// goes through the same signed-in account check as opening it from a browser.
 @immutable
 final class ConversationShortcut {
   const ConversationShortcut({
@@ -23,18 +24,32 @@ final class ConversationShortcut {
     required this.label,
     required this.uri,
     this.shareable = true,
+    this.avatarKey,
+    this.avatarPng,
   });
 
   final String id;
   final String label;
   final Uri uri;
   final bool shareable;
+  final ConversationAvatarProviderKey? avatarKey;
+  final Uint8List? avatarPng;
+
+  ConversationShortcut withAvatar(Uint8List? png) => ConversationShortcut(
+    id: id,
+    label: label,
+    uri: uri,
+    shareable: shareable,
+    avatarKey: avatarKey,
+    avatarPng: png,
+  );
 
   Map<String, Object?> toMap() => <String, Object?>{
     'id': id,
     'label': label,
     'uri': uri.toString(),
     'shareable': shareable,
+    if (avatarPng != null) 'avatarPng': avatarPng,
   };
 
   @override
@@ -43,10 +58,13 @@ final class ConversationShortcut {
       other.id == id &&
       other.label == label &&
       other.uri == uri &&
-      other.shareable == shareable;
+      other.shareable == shareable &&
+      other.avatarKey == avatarKey &&
+      identical(other.avatarPng, avatarPng);
 
   @override
-  int get hashCode => Object.hash(id, label, uri, shareable);
+  int get hashCode =>
+      Object.hash(id, label, uri, shareable, avatarKey, avatarPng);
 
   @override
   String toString() => 'ConversationShortcut($id, $label, $uri)';
@@ -66,7 +84,7 @@ ConversationShortcut? conversationShortcutFor({
   required StoredAccount account,
   required CachedConversation room,
 }) {
-  if (room.token.isEmpty) {
+  if (room.token.isEmpty || room.accountId != account.id) {
     return null;
   }
   final ServerBase server;
@@ -76,7 +94,15 @@ ConversationShortcut? conversationShortcutFor({
     return null;
   }
   final label = room.displayName.trim();
+  final source = conversationAvatarForRoom(account, room, dark: false);
   return ConversationShortcut(
+    avatarKey: source is NetworkConversationAvatar
+        ? ConversationAvatarProviderKey(
+            account: account,
+            uri: source.uri,
+            versioned: source.versioned,
+          )
+        : null,
     id: '${account.id}|${room.token}',
     shareable: room.readOnly == 0 && !room.isArchived,
     label: label.isEmpty ? room.token : label,
@@ -97,42 +123,49 @@ List<ConversationShortcut> conversationShortcuts({
   required Map<String, List<CachedConversation>> conversations,
   int limit = kMaxConversationShortcuts,
 }) {
-  final ranked = <({int lastActivity, ConversationShortcut shortcut})>[];
+  final ranked = <({StoredAccount account, CachedConversation room})>[];
   for (final account in accounts) {
-    final ServerBase server;
     try {
-      server = ServerBase.parse(account.serverUrl);
+      ServerBase.parse(account.serverUrl);
     } on TalkProtocolException {
       continue;
     }
     for (final room
         in conversations[account.id] ?? const <CachedConversation>[]) {
-      if (room.isArchived || room.token.isEmpty) {
-        continue;
+      if (!room.isArchived &&
+          room.token.isNotEmpty &&
+          room.accountId == account.id) {
+        ranked.add((account: account, room: room));
       }
-      final label = room.displayName.trim();
-      ranked.add((
-        lastActivity: room.lastActivity,
-        shortcut: ConversationShortcut(
-          id: '${account.id}|${room.token}',
-          shareable: room.readOnly == 0,
-          label: label.isEmpty ? room.token : label,
-          uri: server.uri.replace(
-            path: '${server.basePath}/index.php/call/${room.token}',
-          ),
-        ),
-      ));
     }
   }
   ranked.sort((a, b) {
-    final byActivity = b.lastActivity.compareTo(a.lastActivity);
-    return byActivity != 0
-        ? byActivity
-        : a.shortcut.id.compareTo(b.shortcut.id);
+    final byActivity = b.room.lastActivity.compareTo(a.room.lastActivity);
+    if (byActivity != 0) return byActivity;
+    final byAccount = a.account.id.compareTo(b.account.id);
+    return byAccount != 0 ? byAccount : a.room.token.compareTo(b.room.token);
   });
-  return <ConversationShortcut>[
-    for (final entry in ranked.take(limit < 0 ? 0 : limit)) entry.shortcut,
+  return [
+    for (final entry in ranked.take(limit < 0 ? 0 : limit))
+      conversationShortcutFor(account: entry.account, room: entry.room)!,
   ];
+}
+
+final _shortcutAvatarProvider = FutureProvider.autoDispose
+    .family<Uint8List?, ConversationAvatarProviderKey>((ref, key) async {
+      final image = await ref.watch(conversationAvatarProvider(key).future);
+      return image == null ? null : notificationAvatarPng(image);
+    });
+
+ConversationShortcut watchShortcutAvatar(
+  WidgetRef ref,
+  ConversationShortcut shortcut,
+) {
+  final key = shortcut.avatarKey;
+  if (key == null) return shortcut;
+  return shortcut.withAvatar(
+    ref.watch(_shortcutAvatarProvider(key)).valueOrNull,
+  );
 }
 
 /// Hands a shortcut set to the platform launcher.
@@ -214,6 +247,7 @@ final class ConversationShortcutsHost extends ConsumerStatefulWidget {
 class _ConversationShortcutsHostState
     extends ConsumerState<ConversationShortcutsHost> {
   List<ConversationShortcut>? _published;
+  List<ConversationShortcut>? _destinations;
   var _scheduled = false;
 
   @override
@@ -225,21 +259,37 @@ class _ConversationShortcutsHostState
         ref.watch(accountsProvider).valueOrNull ?? const <StoredAccount>[];
     // A locked app must not spell its conversation names out on a launcher
     // that needs no authentication to be long-pressed.
-    final locked = ref.watch(appLockControllerProvider).enabled;
+    if (ref.watch(appLockControllerProvider).phase != AppLockPhase.disabled) {
+      _destinations = null;
+      _schedule(const []);
+      return widget.child;
+    }
     final conversations = <String, List<CachedConversation>>{
       for (final account in accounts)
         account.id:
             ref.watch(conversationsProvider(account.id)).valueOrNull ??
             const <CachedConversation>[],
     };
-    _schedule(
-      locked
-          ? const <ConversationShortcut>[]
-          : conversationShortcuts(
-              accounts: accounts,
-              conversations: conversations,
-            ),
+    final ranked = conversationShortcuts(
+      accounts: accounts,
+      conversations: conversations,
     );
+    final decorated = <ConversationShortcut>[];
+    var awaitingPortraits = false;
+    for (final shortcut in ranked) {
+      final key = shortcut.avatarKey;
+      final avatar = key == null
+          ? null
+          : ref.watch(_shortcutAvatarProvider(key));
+      awaitingPortraits |= avatar?.isLoading ?? false;
+      decorated.add(shortcut.withAvatar(avatar?.valueOrNull));
+    }
+    // Android rate-limits shortcut updates. Publish changed destinations
+    // immediately, then send all newly loaded portraits in one update.
+    if (!awaitingPortraits || !listEquals(ranked, _destinations)) {
+      _destinations = ranked;
+      _schedule(decorated);
+    }
     return widget.child;
   }
 

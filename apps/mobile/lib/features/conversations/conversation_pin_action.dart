@@ -51,6 +51,7 @@ List<ConversationHeaderAction> conversationPinActions(
   if (shortcut == null) {
     return const <ConversationHeaderAction>[];
   }
+  final withAvatar = watchShortcutAvatar(ref, shortcut);
   final strings = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
   final requestGuard = ref.read(_conversationPinRequestGuardProvider);
@@ -67,7 +68,7 @@ List<ConversationHeaderAction> conversationPinActions(
           try {
             final asked = await ref
                 .read(conversationShortcutPublisherProvider)
-                .requestPin(shortcut);
+                .requestPin(withAvatar);
             // Whether a pin appears is the launcher's own question to the
             // person; all this can honestly say is whether it was asked.
             messenger.showSnackBar(

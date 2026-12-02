@@ -18,6 +18,32 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('conversationShortcuts', () {
+    test(
+      'a direct share portrait belongs to the account that owns the room',
+      () {
+        final room = _room(
+          account: _accountA.id,
+          token: 'aaaa',
+          activity: 1,
+        ).copyWith(roomType: 1, roomName: 'peer-a');
+        expect(conversationShortcutFor(account: _accountB, room: room), isNull);
+        final shortcut = conversationShortcutFor(
+          account: _accountA,
+          room: room,
+        )!;
+        expect(shortcut.avatarKey!.account.id, _accountA.id);
+        expect(shortcut.avatarKey!.uri.pathSegments, contains('peer-a'));
+        final portrait = Uint8List.fromList([1, 2, 3]);
+        expect(shortcut.withAvatar(portrait).toMap(), {
+          'id': shortcut.id,
+          'uri': shortcut.uri.toString(),
+          'label': shortcut.label,
+          'shareable': true,
+          'avatarPng': portrait,
+        });
+      },
+    );
+
     test('read-only rooms remain launcher shortcuts without sharing', () {
       final shortcuts = conversationShortcuts(
         accounts: const [_accountA],

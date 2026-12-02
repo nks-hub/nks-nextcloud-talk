@@ -4,6 +4,10 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
+import java.io.ByteArrayOutputStream
 import com.nkshub.nextcloudtalk.push.AndroidWebPushActivity
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -60,6 +64,22 @@ class ConversationShortcutsTest {
         publish(listOf(entry(true)))
         publish(emptyList())
         assertTrue(manager.dynamicShortcuts.isEmpty())
+    }
+
+    @Test
+    fun usesTheSharedAvatarAndFallsBackWhenNoPictureCanBeDecoded() {
+        val source = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.BLUE)
+        val data = ByteArrayOutputStream().use {
+            source.compress(Bitmap.CompressFormat.PNG, 100, it)
+            it.toByteArray()
+        }
+        val shortcuts = ConversationShortcuts(context)
+        fun icon(bytes: ByteArray?) =
+            (shortcuts.conversationIcon(bytes, "Example").loadDrawable(context) as BitmapDrawable).bitmap
+        assertEquals(2, icon(data).width)
+        assertEquals(96, icon(null).width)
+        assertEquals(96, icon(byteArrayOf(1, 2, 3)).width)
     }
 
     private fun entry(shareable: Boolean) = mapOf(
