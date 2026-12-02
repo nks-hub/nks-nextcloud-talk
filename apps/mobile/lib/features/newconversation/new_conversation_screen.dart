@@ -7,6 +7,7 @@ import 'package:talk_protocol/talk_protocol.dart';
 import '../../app_providers.dart';
 import '../../core/desktop_metrics.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../chat/chat_participant_avatar.dart';
 import 'new_conversation_service.dart';
 import 'conversation_creation_dialog.dart';
 import 'open_conversations_sheet.dart';
@@ -328,6 +329,11 @@ final class _NewConversationScreenState
 
   Widget _buildBody(BuildContext context) {
     final strings = AppLocalizations.of(context);
+    final account = _state is _SearchResults
+        ? ref
+              .watch(participantAvatarAccountProvider(widget.accountId))
+              .valueOrNull
+        : null;
     return switch (_state) {
       _SearchIdle() => _CenteredMessage(strings.newConversationIdle),
       _SearchLoading() => const Center(child: CircularProgressIndicator()),
@@ -339,11 +345,15 @@ final class _NewConversationScreenState
         itemBuilder: (context, index) {
           final recipient = recipients[index];
           return ListTile(
-            leading: CircleAvatar(
-              child: Icon(
-                recipient.shareType == RecipientShareType.group
-                    ? Icons.group
-                    : Icons.person,
+            leading: ExcludeSemantics(
+              child: ChatParticipantAvatar(
+                account: account,
+                actorType: recipient.shareType == RecipientShareType.user
+                    ? 'users'
+                    : 'groups',
+                actorId: recipient.id,
+                displayName: recipient.label,
+                size: 40,
               ),
             ),
             title: Text(recipient.label),

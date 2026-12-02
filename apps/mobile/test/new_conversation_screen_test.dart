@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextcloudtalk/app_providers.dart';
+import 'package:nextcloudtalk/data/app_database.dart';
+import 'package:nextcloudtalk/features/chat/chat_participant_avatar.dart';
 import 'package:nextcloudtalk/features/newconversation/new_conversation_screen.dart';
 import 'package:nextcloudtalk/features/newconversation/new_conversation_service.dart';
 import 'package:talk_protocol/talk_protocol.dart';
@@ -20,11 +22,29 @@ void main() {
 
   Widget app({
     required ValueChanged<ConversationToken> onCreated,
+    List<ConversationAvatarProviderKey>? avatarRequests,
     double textScale = 1,
     Locale locale = const Locale('en'),
   }) {
     return ProviderScope(
-      overrides: [newConversationServiceProvider.overrideWithValue(service)],
+      overrides: [
+        newConversationServiceProvider.overrideWithValue(service),
+        participantAvatarAccountProvider.overrideWith(
+          (ref, id) async => StoredAccount(
+            id: id,
+            serverUrl: 'https://cloud.example.invalid',
+            loginName: 'user',
+            serverProductName: 'Nextcloud',
+            talkFeaturesJson: '[]',
+            selected: false,
+            createdAtMillis: 0,
+          ),
+        ),
+        conversationAvatarProvider.overrideWith((ref, key) async {
+          avatarRequests?.add(key);
+          return null;
+        }),
+      ],
       child: localizedTestApp(
         locale: locale,
         textScale: textScale,
@@ -41,7 +61,8 @@ void main() {
   ) async {
     service.searchResult = [_syntheticUser(), _syntheticGroup()];
 
-    await tester.pumpWidget(app(onCreated: (_) {}));
+    final avatars = <ConversationAvatarProviderKey>[];
+    await tester.pumpWidget(app(onCreated: (_) {}, avatarRequests: avatars));
     await tester.enterText(find.byType(TextField), 'ali');
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsNothing);
@@ -52,6 +73,10 @@ void main() {
     expect(find.text('Alice Example'), findsOneWidget);
     expect(find.text('alice@example.invalid'), findsOneWidget);
     expect(find.text('Engineering'), findsOneWidget);
+    await tester.pump();
+    expect(avatars.single.account.id, 'account-a');
+    expect(avatars.single.uri.pathSegments, contains('alice'));
+    expect(find.byIcon(Icons.group_rounded), findsOneWidget);
   });
 
   testWidgets('submitting an active search reuses it and can retry', (

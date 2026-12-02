@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nextcloudtalk/app_providers.dart';
+import 'package:nextcloudtalk/data/app_database.dart';
 import 'package:nextcloudtalk/features/chat/composer/mention_suggestions.dart';
 import 'package:talk_protocol/talk_protocol.dart';
 
@@ -92,6 +95,15 @@ void main() {
   });
 
   group('MentionSuggestionsBar', () {
+    const account = StoredAccount(
+      id: 'account-a',
+      serverUrl: 'https://cloud.example.invalid',
+      loginName: 'user',
+      serverProductName: 'Nextcloud',
+      talkFeaturesJson: '[]',
+      selected: false,
+      createdAtMillis: 0,
+    );
     const labels = MentionSuggestionsLabels(
       noResults: 'No matches',
       error: "Couldn't load suggestions",
@@ -102,20 +114,30 @@ void main() {
       required TextEditingController controller,
       required MentionSuggestionSource? source,
       bool enabled = true,
+      List<ConversationAvatarProviderKey>? avatarRequests,
     }) {
       return tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Column(
-              children: [
-                MentionSuggestionsBar(
-                  controller: controller,
-                  source: source,
-                  enabled: enabled,
-                  labels: labels,
-                ),
-                TextField(controller: controller),
-              ],
+        ProviderScope(
+          overrides: [
+            conversationAvatarProvider.overrideWith((ref, key) async {
+              avatarRequests?.add(key);
+              return null;
+            }),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  MentionSuggestionsBar(
+                    account: account,
+                    controller: controller,
+                    source: source,
+                    enabled: enabled,
+                    labels: labels,
+                  ),
+                  TextField(controller: controller),
+                ],
+              ),
             ),
           ),
         ),
@@ -133,12 +155,22 @@ void main() {
             label: 'Alice',
             details: 'alice@talk',
           ),
-          _suggestion(mentionId: 'bob', label: 'Bob'),
+          _suggestion(
+            mentionId: 'guest/guest-id',
+            label: 'Bob',
+            source: 'guests',
+          ),
         ],
       );
       addTearDown(controller.dispose);
 
-      await pumpComposer(tester, controller: controller, source: source);
+      final avatars = <ConversationAvatarProviderKey>[];
+      await pumpComposer(
+        tester,
+        controller: controller,
+        source: source,
+        avatarRequests: avatars,
+      );
       await tester.enterText(find.byType(TextField), '@');
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -146,6 +178,8 @@ void main() {
       expect(find.text('Alice'), findsOneWidget);
       expect(find.text('Bob'), findsOneWidget);
       expect(source.queries, ['']);
+      expect(avatars.single.account.id, account.id);
+      expect(avatars.single.uri.pathSegments, contains('alice'));
     });
 
     testWidgets('filters again as the query keeps changing', (tester) async {

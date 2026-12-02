@@ -129,6 +129,7 @@ final class _EditMessageDialogState extends State<_EditMessageDialog> {
 
 final class _ChatComposer extends ConsumerWidget {
   const _ChatComposer({
+    required this.account,
     required this.controller,
     required this.focusNode,
     required this.autofocus,
@@ -149,6 +150,7 @@ final class _ChatComposer extends ConsumerWidget {
     required this.roomKey,
   });
 
+  final StoredAccount account;
   final TextEditingController controller;
   final FocusNode focusNode;
 
@@ -494,6 +496,7 @@ final class _ChatComposer extends ConsumerWidget {
                         ),
                         if (!compactHeight && replyBanner != null) replyBanner,
                         MentionSuggestionsBar(
+                          account: account,
                           controller: controller,
                           source: mentionSource,
                           enabled: !sending,

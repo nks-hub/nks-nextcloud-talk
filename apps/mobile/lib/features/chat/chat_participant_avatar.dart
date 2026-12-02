@@ -8,6 +8,12 @@ import '../../data/app_database.dart';
 import '../../data/conversation_avatar_repository.dart';
 import '../../l10n/generated/app_localizations.dart';
 
+final participantAvatarAccountProvider = FutureProvider.autoDispose
+    .family<StoredAccount?, String>(
+      (ref, accountId) =>
+          ref.watch(accountRepositoryProvider).getAccount(accountId),
+    );
+
 final class ChatParticipantAvatar extends ConsumerWidget {
   const ChatParticipantAvatar({
     super.key,
@@ -18,7 +24,7 @@ final class ChatParticipantAvatar extends ConsumerWidget {
     this.size = 32,
   }) : assert(size > 0);
 
-  final StoredAccount account;
+  final StoredAccount? account;
   final String actorType;
   final String actorId;
   final String displayName;
@@ -44,7 +50,10 @@ final class ChatParticipantAvatar extends ConsumerWidget {
     );
 
     Widget avatar = fallback;
-    if (normalizedActorType == 'users' && normalizedActorId.isNotEmpty) {
+    final account = this.account;
+    if (account != null &&
+        normalizedActorType == 'users' &&
+        normalizedActorId.isNotEmpty) {
       final dark = Theme.of(context).brightness == Brightness.dark;
       final server = ServerBase.parse(account.serverUrl);
       final uri = server.uri.replace(
@@ -176,6 +185,11 @@ final class _ParticipantFallback extends StatelessWidget {
 
 IconData? _iconForActorType(String actorType) {
   return switch (actorType) {
+    'groups' || 'group' || 'calls' => Icons.group_rounded,
+    'circles' || 'teams' => Icons.circle_outlined,
+    'federated_users' || 'federated_user' => Icons.cloud_outlined,
+    'emails' || 'email' => Icons.mail_outline_rounded,
+    'phones' => Icons.phone_rounded,
     'guests' || 'guest' => Icons.person_outline_rounded,
     'bots' || 'bot' => Icons.smart_toy_rounded,
     'bridged' || 'bridge' => Icons.cable_rounded,

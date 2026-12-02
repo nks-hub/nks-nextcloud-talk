@@ -548,10 +548,10 @@ final class _AvatarDialogState extends State<_AvatarDialog> {
 
 /// Confirms a ban and collects the optional moderator-only note.
 final class _BanDialog extends StatefulWidget {
-  const _BanDialog({required this.strings, required this.displayName});
+  const _BanDialog({required this.account, required this.participant});
 
-  final AppLocalizations strings;
-  final String displayName;
+  final StoredAccount account;
+  final Participant participant;
 
   @override
   State<_BanDialog> createState() => _BanDialogState();
@@ -568,7 +568,8 @@ final class _BanDialogState extends State<_BanDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final strings = widget.strings;
+    final strings = AppLocalizations.of(context);
+    final participant = widget.participant;
     return AlertDialog(
       key: const Key('room-details-ban-dialog'),
       title: Text(strings.roomDetailsBanDialogTitle),
@@ -580,7 +581,24 @@ final class _BanDialogState extends State<_BanDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(strings.roomDetailsBanDialogMessage(widget.displayName)),
+          Row(
+            children: [
+              ExcludeSemantics(
+                child: ChatParticipantAvatar(
+                  account: widget.account,
+                  actorType: participant.actorType,
+                  actorId: participant.actorId,
+                  displayName: participant.displayName,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  strings.roomDetailsBanDialogMessage(participant.displayName),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 16),
           TextField(
             key: const Key('room-details-ban-note-field'),
@@ -700,14 +718,29 @@ final class _BansDialogState extends ConsumerState<_BansDialog> {
                 return ListTile(
                   key: Key('room-ban-${ban.id}'),
                   contentPadding: EdgeInsets.zero,
+                  leading: ExcludeSemantics(
+                    child: ChatParticipantAvatar(
+                      account: widget.account,
+                      actorType: ban.bannedActorType,
+                      actorId: ban.bannedActorId,
+                      displayName: ban.bannedDisplayName,
+                    ),
+                  ),
                   title: Text(ban.bannedDisplayName),
-                  subtitle: ban.internalNote.isEmpty
-                      ? null
-                      : Text(ban.internalNote),
-                  trailing: TextButton(
-                    key: Key('room-ban-${ban.id}-lift'),
-                    onPressed: _busy ? null : () => _unban(ban),
-                    child: Text(strings.roomDetailsUnbanAction),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (ban.internalNote.isNotEmpty) Text(ban.internalNote),
+                      TextButton(
+                        key: Key('room-ban-${ban.id}-lift'),
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          alignment: AlignmentDirectional.centerStart,
+                        ),
+                        onPressed: _busy ? null : () => _unban(ban),
+                        child: Text(strings.roomDetailsUnbanAction),
+                      ),
+                    ],
                   ),
                 );
               },
@@ -757,14 +790,9 @@ final class _ParticipantsError extends StatelessWidget {
 /// flight, and a query that changed while a request was out wins over its
 /// answer.
 final class _AddParticipantDialog extends StatefulWidget {
-  const _AddParticipantDialog({
-    required this.accountId,
-    required this.roomToken,
-    required this.search,
-  });
+  const _AddParticipantDialog({required this.account, required this.search});
 
-  final String accountId;
-  final String roomToken;
+  final StoredAccount account;
   final Future<List<ParticipantCandidate>> Function(String query) search;
 
   @override
@@ -864,17 +892,14 @@ final class _AddParticipantDialogState extends State<_AddParticipantDialog> {
                         final candidate = _results[index];
                         return ListTile(
                           key: Key('add-participant-${candidate.id}'),
-                          leading: Icon(switch (candidate.source) {
-                            AddParticipantSource.groups => Icons.group_rounded,
-                            AddParticipantSource.circles =>
-                              Icons.circle_outlined,
-                            AddParticipantSource.emails =>
-                              Icons.mail_outline_rounded,
-                            AddParticipantSource.federatedUsers =>
-                              Icons.cloud_outlined,
-                            AddParticipantSource.phones => Icons.phone_rounded,
-                            AddParticipantSource.users => Icons.person_rounded,
-                          }),
+                          leading: ExcludeSemantics(
+                            child: ChatParticipantAvatar(
+                              account: widget.account,
+                              actorType: candidate.source.wireValue,
+                              actorId: candidate.id,
+                              displayName: candidate.label,
+                            ),
+                          ),
                           title: Text(candidate.label),
                           onTap: () => Navigator.of(context).pop(candidate),
                         );

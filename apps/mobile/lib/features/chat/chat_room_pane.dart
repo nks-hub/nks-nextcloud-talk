@@ -1131,12 +1131,12 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
                   attachmentDependencies?.valueOrNull?.profile.caption == true,
             ),
           _ChatComposer(
+            account: widget.account,
             replyTo: _replyTo,
             onCancelReply: _cancelComposerReply,
             onDismissPicker: _emojiPickerOpen ? _closeEmojiPicker : null,
             controller: _composer,
             focusNode: _composerFocusNode,
-            // Focus a new thread on desktop. On a phone, leave the keyboard closed.
             autofocus: widget.threadId != null && context.sendsOnEnter,
             sending: _sending,
             hasAttachment: () =>

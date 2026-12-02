@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:talk_protocol/talk_protocol.dart';
 
 import '../../app_providers.dart';
+import '../../data/app_database.dart';
+import '../chat/chat_participant_avatar.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chat/media/chat_attachment_exporter.dart';
 import '../rooms/participants_service.dart';
@@ -61,9 +63,9 @@ final callRingCandidatesProvider = FutureProvider.autoDispose
       final participants = await ref.watch(
         callRoomParticipantsProvider(key).future,
       );
-      final account = await ref
-          .watch(accountRepositoryProvider)
-          .getAccount(key.accountId);
+      final account = await ref.watch(
+        participantAvatarAccountProvider(key.accountId).future,
+      );
       return callRingCandidates(
         participants: participants,
         peers: const <CallPeerState>[],
@@ -127,6 +129,9 @@ final class CallParticipantsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = AppLocalizations.of(context);
     final join = ref.watch(callJoinControllerProvider(roomKey));
+    final account = ref
+        .watch(participantAvatarAccountProvider(roomKey.accountId))
+        .valueOrNull;
     final names =
         ref.watch(callParticipantNamesProvider(roomKey)).valueOrNull ??
         const <String, String>{};
@@ -158,7 +163,15 @@ final class CallParticipantsSheet extends ConsumerWidget {
               ),
               ListTile(
                 key: const Key('call-participant-self'),
-                leading: const CircleAvatar(child: Icon(Icons.person_rounded)),
+                leading: ExcludeSemantics(
+                  child: ChatParticipantAvatar(
+                    account: account,
+                    actorType: 'users',
+                    actorId: account?.loginName ?? '',
+                    displayName: account?.loginName ?? '',
+                    size: 40,
+                  ),
+                ),
                 title: Text(strings.callParticipantsYou),
                 subtitle: Text(
                   media.muted
@@ -190,6 +203,7 @@ final class CallParticipantsSheet extends ConsumerWidget {
             key: const Key('call-participant-peer-list'),
             itemCount: media.participants.length,
             itemBuilder: (context, index) => _PeerTile(
+              account: account,
               peer: media.participants[index],
               names: names,
               strings: strings,
@@ -215,8 +229,11 @@ final class CallParticipantsSheet extends ConsumerWidget {
             SliverList.builder(
               key: const Key('call-participant-absent-list'),
               itemCount: absent.length,
-              itemBuilder: (context, index) =>
-                  _AbsentTile(roomKey: roomKey, participant: absent[index]),
+              itemBuilder: (context, index) => _AbsentTile(
+                roomKey: roomKey,
+                account: account,
+                participant: absent[index],
+              ),
             ),
           // Moderator-only and only where the server advertises
           // `download-call-participants`. The list above is who this device
@@ -245,11 +262,13 @@ const _notRespondingAfter = Duration(seconds: 20);
 
 final class _PeerTile extends StatefulWidget {
   const _PeerTile({
+    required this.account,
     required this.peer,
     required this.names,
     required this.strings,
   });
 
+  final StoredAccount? account;
   final CallPeerState peer;
   final Map<String, String> names;
   final AppLocalizations strings;
@@ -291,11 +310,18 @@ final class _PeerTileState extends State<_PeerTile> {
     final name =
         names['actor:${peer.actorType}:${peer.actorId}'] ??
         (peer.actorId.isEmpty ? peer.peerId : peer.actorId);
-    final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
     final video = peer.video;
     final tile = ListTile(
       key: Key('call-participant-${peer.peerId}'),
-      leading: CircleAvatar(child: Text(initial)),
+      leading: ExcludeSemantics(
+        child: ChatParticipantAvatar(
+          account: widget.account,
+          actorType: peer.actorType,
+          actorId: peer.actorId,
+          displayName: name,
+          size: 40,
+        ),
+      ),
       title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         peer.connected
@@ -436,8 +462,13 @@ final class _AttendanceExportTileState
 
 /// One participant of the room who is not in the call, with the ring action.
 final class _AbsentTile extends ConsumerStatefulWidget {
-  const _AbsentTile({required this.roomKey, required this.participant});
+  const _AbsentTile({
+    required this.roomKey,
+    required this.account,
+    required this.participant,
+  });
 
+  final StoredAccount? account;
   final CallRoomKey roomKey;
   final Participant participant;
 
@@ -457,8 +488,14 @@ final class _AbsentTileState extends ConsumerState<_AbsentTile> {
         : widget.participant.displayName.trim();
     return ListTile(
       key: Key('call-ring-${widget.participant.attendeeId}'),
-      leading: CircleAvatar(
-        child: Text(name.isEmpty ? '?' : name[0].toUpperCase()),
+      leading: ExcludeSemantics(
+        child: ChatParticipantAvatar(
+          account: widget.account,
+          actorType: widget.participant.actorType,
+          actorId: widget.participant.actorId,
+          displayName: name,
+          size: 40,
+        ),
       ),
       title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: _notice == null ? null : Text(_notice!),

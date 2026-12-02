@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nextcloudtalk/app_providers.dart';
 import 'package:nextcloudtalk/data/account_repository.dart';
+import 'package:nextcloudtalk/data/app_database.dart';
+import 'package:nextcloudtalk/features/chat/chat_participant_avatar.dart';
 import 'package:nextcloudtalk/features/chat/media/chat_attachment_exporter.dart';
 import 'package:nextcloudtalk/network/nextcloud_api.dart';
 import 'package:talk_protocol/talk_protocol.dart';
@@ -91,10 +93,29 @@ Future<void> _pumpSheet(
   WidgetTester tester, {
   required CallJoinState state,
   Map<String, String> names = const {},
+  List<ConversationAvatarProviderKey>? avatarRequests,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        participantAvatarAccountProvider.overrideWith(
+          (ref, id) async => StoredAccount(
+            id: id,
+            serverUrl: 'https://calls.example.invalid',
+            loginName: 'caller',
+            serverProductName: 'Nextcloud',
+            talkFeaturesJson: '[]',
+            selected: false,
+            createdAtMillis: 0,
+          ),
+        ),
+        conversationAvatarProvider.overrideWith((ref, key) async {
+          avatarRequests?.add(key);
+          return null;
+        }),
+        callRingCandidatesProvider.overrideWith(
+          (ref, key) async => const <Participant>[],
+        ),
         callJoinControllerProvider.overrideWith(
           () => _FrozenJoinController(state),
         ),
@@ -122,8 +143,10 @@ void main() {
   testWidgets('every participant appears with the caller counted in', (
     tester,
   ) async {
+    final avatarRequests = <ConversationAvatarProviderKey>[];
     await _pumpSheet(
       tester,
+      avatarRequests: avatarRequests,
       state: _joined(
         muted: true,
         participants: [
@@ -139,6 +162,16 @@ void main() {
       names: {'actor:users:alice': 'Alice Example'},
     );
 
+    expect(avatarRequests.map((key) => key.account.id).toSet(), {
+      _key.accountId,
+    });
+    expect(
+      avatarRequests.map(
+        (key) =>
+            key.uri.pathSegments[key.uri.pathSegments.indexOf('avatar') + 1],
+      ),
+      unorderedEquals(['caller', 'alice', 'bob']),
+    );
     expect(find.text('In the call (3)'), findsOneWidget);
     expect(find.byKey(const Key('call-participant-self')), findsOneWidget);
     expect(find.text('You'), findsOneWidget);
@@ -329,6 +362,7 @@ Future<_RecordingExportSystem> _pumpAttendanceSheet(
     ProviderScope(
       overrides: [
         appDatabaseProvider.overrideWithValue(database),
+        conversationAvatarProvider.overrideWith((ref, key) async => null),
         credentialVaultProvider.overrideWithValue(vault),
         nextcloudApiProvider.overrideWithValue(api),
         callJoinControllerProvider.overrideWith(

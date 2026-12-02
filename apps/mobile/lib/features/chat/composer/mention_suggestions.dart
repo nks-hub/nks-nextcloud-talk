@@ -4,9 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:talk_protocol/talk_protocol.dart';
 import 'package:uuid/uuid.dart';
 
-import 'composer_text_editing.dart' show composerMaximumCharacters;
-
+import '../../../data/app_database.dart';
 import '../../../network/nextcloud_api.dart';
+import '../chat_participant_avatar.dart';
+import 'composer_text_editing.dart' show composerMaximumCharacters;
 
 /// The token that must precede a mention query in the composer text.
 const String mentionTrigger = '@';
@@ -323,6 +324,7 @@ final class MentionSuggestionsLabels {
 /// is disabled, so it never covers the text being typed.
 final class MentionSuggestionsBar extends StatefulWidget {
   const MentionSuggestionsBar({
+    required this.account,
     required this.controller,
     required this.source,
     required this.enabled,
@@ -330,6 +332,7 @@ final class MentionSuggestionsBar extends StatefulWidget {
     super.key,
   });
 
+  final StoredAccount account;
   final TextEditingController controller;
   final MentionSuggestionSource? source;
   final bool enabled;
@@ -427,6 +430,7 @@ final class _MentionSuggestionsBarState extends State<MentionSuggestionsBar> {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) => _MentionSuggestionsPanel(
+        account: widget.account,
         phase: controller.phase,
         suggestions: controller.suggestions,
         error: controller.error,
@@ -439,6 +443,7 @@ final class _MentionSuggestionsBarState extends State<MentionSuggestionsBar> {
 
 final class _MentionSuggestionsPanel extends StatelessWidget {
   const _MentionSuggestionsPanel({
+    required this.account,
     required this.phase,
     required this.suggestions,
     required this.error,
@@ -446,6 +451,7 @@ final class _MentionSuggestionsPanel extends StatelessWidget {
     required this.onSelected,
   });
 
+  final StoredAccount account;
   final MentionSuggestionPhase phase;
   final List<RichChatMentionSuggestion> suggestions;
   final MentionSuggestionError? error;
@@ -481,7 +487,14 @@ final class _MentionSuggestionsPanel extends StatelessWidget {
             return ListTile(
               key: Key('mention-suggestion-${suggestion.mentionId}'),
               dense: true,
-              leading: const Icon(Icons.alternate_email_rounded),
+              leading: ExcludeSemantics(
+                child: ChatParticipantAvatar(
+                  account: account,
+                  actorType: suggestion.source,
+                  actorId: suggestion.id,
+                  displayName: suggestion.label,
+                ),
+              ),
               title: Text(
                 suggestion.label,
                 maxLines: 1,

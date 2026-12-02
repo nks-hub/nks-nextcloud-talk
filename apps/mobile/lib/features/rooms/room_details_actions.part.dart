@@ -800,8 +800,8 @@ mixin _RoomDetailsStateLogic on ConsumerState<RoomDetailsScreen> {
     final note = await showDialog<String>(
       context: context,
       builder: (dialogContext) => _BanDialog(
-        strings: AppLocalizations.of(context),
-        displayName: participant.displayName,
+        account: widget.account,
+        participant: participant,
       ),
     );
     if (note == null || !mounted) {
@@ -835,8 +835,7 @@ mixin _RoomDetailsStateLogic on ConsumerState<RoomDetailsScreen> {
     final candidate = await showDialog<ParticipantCandidate>(
       context: context,
       builder: (context) => _AddParticipantDialog(
-        accountId: widget.account.id,
-        roomToken: widget.conversation.token,
+        account: widget.account,
         search: (query) => ref
             .read(participantsServiceProvider)
             .searchCandidates(
