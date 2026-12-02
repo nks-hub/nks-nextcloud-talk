@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
@@ -51,7 +52,7 @@ final class ClipboardImageOffer extends ConsumerStatefulWidget {
   /// image went into the composer some other way, such as Ctrl+V.
   static Future<String?> currentClip(ClipboardImageSource? source) async {
     try {
-      return await source?.peek();
+      return await source?.peek().timeout(const Duration(seconds: 1));
     } on Object {
       return null;
     }
@@ -74,6 +75,7 @@ final class ClipboardImageOffer extends ConsumerStatefulWidget {
     _ClipboardImageOfferState._restoring = null;
     _ClipboardImageOfferState._lastRead = null;
     _ClipboardImageOfferState._inFlight = null;
+    _ClipboardImageOfferState._claimed.clear();
   }
 
   @override
@@ -117,6 +119,7 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
   /// The read under way, which a second pane looking at the same clip joins
   /// instead of copying the whole bitmap once more.
   static ({String id, Future<Uint8List?> bytes})? _inFlight;
+  static final _claimed = <String>{};
 
   ClipboardImageSource? _source;
   _Offer? _offer;
@@ -288,9 +291,7 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
     final peekRound = ++_peekRound;
     bool superseded() => unavailable() || peekRound != _peekRound;
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final id = await ClipboardImageOffer.currentClip(
-      source,
-    ).timeout(const Duration(seconds: 1), onTimeout: () => null);
+    final id = await ClipboardImageOffer.currentClip(source);
     if (superseded()) {
       return;
     }
@@ -303,9 +304,8 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
       return;
     }
     await (_restoring ??= () async {
-      _handledClip.value ??= await ref
-          .read(clipboardOfferMemoryProvider)
-          .read();
+      final stored = await ref.read(clipboardOfferMemoryProvider).read();
+      _handledClip.value ??= stored;
     }());
     if (superseded()) {
       return;
@@ -362,7 +362,13 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
           raw = null;
         }
       }
-      if (raw == null || stale()) {
+      if (stale() || id == _handledClip.value) {
+        return;
+      }
+      if (raw == null) {
+        // The owner still advertises an image. Let the user retry without
+        // changing rooms, and keep direct send disabled until a preview exists.
+        setState(() => _offer = _Offer(id));
         return;
       }
       // The identity was taken before the content. A tool that writes in
@@ -382,7 +388,7 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
     try {
       thumbnail = await _decodeThumbnail(
         raw,
-        (ClipboardImageOfferCard.maximumHeight * pixelRatio).round(),
+        (ClipboardImageOfferCard.thumbnailSize * pixelRatio).round(),
       );
     } on Object {
       thumbnail = null;
@@ -420,14 +426,12 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
   }
 
   /// The picture at the size it is shown, decoded by the engine off the UI
-  /// thread; the full screenshot never becomes a bitmap here. [extent] is
-  /// what the shorter side needs, the most the cropped tile can show of it.
-  /// A picture smaller than that keeps its own size.
+  /// thread. Limit the long side too, including for panoramic screenshots.
   static Future<ui.Image> _decodeThumbnail(Uint8List bytes, int extent) async {
     final codec = await ui.instantiateImageCodecWithSize(
       await ui.ImmutableBuffer.fromUint8List(bytes),
       getTargetSize: (width, height) {
-        final scale = math.min(1.0, extent / math.min(width, height));
+        final scale = math.min(1.0, extent / math.max(width, height));
         return ui.TargetImageSize(
           width: math.max(1, (width * scale).round()),
           height: math.max(1, (height * scale).round()),
@@ -483,7 +487,8 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
         source == null ||
         !_foreground ||
         _taking ||
-        widget.blocked()) {
+        widget.blocked() ||
+        !_claimed.add(offer.id)) {
       return;
     }
     // Cleared before the first await, so a second tap finds nothing to send.
@@ -526,10 +531,11 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
         return;
       }
       _answered(offer.id);
-      if (send) {
+      if (send && _foreground && round == _round) {
         widget.onSend();
       }
     } finally {
+      _claimed.remove(offer.id);
       _taking = false;
       if (mounted) {
         unawaited(_check());
@@ -564,12 +570,8 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
     final space = _spaceAbove;
     final maxHeight = space == null
         ? 0.0
-        : math.min(
-            ClipboardImageOfferCard.maximumHeight,
-            space - 16 - ClipboardImageOfferCard.overhang,
-          );
-    final child =
-        offer == null || maxHeight < ClipboardImageOfferCard.minimumSide
+        : math.min(ClipboardImageOfferCard.maximumHeight, space - 12);
+    final child = offer == null || maxHeight < 48 || paneWidth < 96
         ? const SizedBox.shrink()
         // Part of the field's own tap region, so a tap on the tile does not
         // take the focus, and with it the soft keyboard, away.
@@ -577,8 +579,10 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
             key: ValueKey<String>(offer.id),
             child: ClipboardImageOfferCard(
               thumbnail: offer.thumbnail,
-              // Half the pane at most, so the tile never covers a narrow chat.
-              maxWidth: paneWidth / 2,
+              maxWidth: math.min(
+                ClipboardImageOfferCard.maximumWidth,
+                paneWidth,
+              ),
               maxHeight: maxHeight,
               onAttach: () => unawaited(_take(offer, send: false)),
               onDismiss: () => _dismiss(offer),
@@ -598,9 +602,8 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
         showWhenUnlinked: false,
         targetAnchor: rtl ? Alignment.topLeft : Alignment.topRight,
         followerAnchor: rtl ? Alignment.bottomLeft : Alignment.bottomRight,
-        // The anchor sits inside the composer's 8 dp padding; the tile keeps
-        // another 8 dp clear of the composer itself.
-        offset: const Offset(0, -16),
+        // Leave the field and the last line of the message list easy to tap.
+        offset: const Offset(0, -12),
         child: AnimatedSwitcher(
           // A hidden app gets no frames to play an exit in, so a new switcher
           // drops the card at once. A change of the motion setting keeps
@@ -618,7 +621,7 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
           transitionBuilder: (child, animation) => FadeTransition(
             opacity: animation,
             child: ScaleTransition(
-              scale: Tween<double>(begin: 0.6, end: 1).animate(animation),
+              scale: Tween<double>(begin: 0.94, end: 1).animate(animation),
               alignment: rtl ? Alignment.bottomLeft : Alignment.bottomRight,
               child: child,
             ),
@@ -630,9 +633,7 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
   }
 }
 
-/// The suggestion itself: the picture, with a close badge on one corner and
-/// the send button on the opposite one.
-///
+/// A preview with separate controls for adding, sending and dismissing.
 final class ClipboardImageOfferCard extends StatefulWidget {
   const ClipboardImageOfferCard({
     required this.thumbnail,
@@ -645,62 +646,16 @@ final class ClipboardImageOfferCard extends StatefulWidget {
     super.key,
   });
 
-  /// The box the picture is fitted into; it keeps its own shape inside.
-  static const double maximumWidth = 220;
-  static const double maximumHeight = 160;
+  static const double maximumWidth = 308;
+  static const double maximumHeight = 76;
+  static const double thumbnailSize = 56;
 
-  /// Neither side gets smaller than this, so a thin strip stays a tile and
-  /// the middle of the picture stays clear of the send button's 48 dp
-  /// target. Also the side of the tile shown without a preview.
-  static const double minimumSide = 96;
-
-  /// How far the two buttons reach past the picture, both together: the
-  /// badge is centred on its corner, the send button sits a quarter out.
-  static const double overhang = _badgeOverhang + _sendOverhang;
-  static const double _badgeOverhang = 18;
-  static const double _sendOverhang = 12;
-
-  /// How large a picture of [width] x [height] pixels is drawn: in its own
-  /// shape, cropped past 3:1, and never larger than it is on a screen of
-  /// [pixelRatio], than [maximumWidth] x [maximumHeight], or than [maxWidth]
-  /// x [maxHeight].
-  static Size tileSize(
-    int width,
-    int height, {
-    double maxWidth = maximumWidth,
-    double maxHeight = maximumHeight,
-    double pixelRatio = 1,
-  }) {
-    final aspect = (width / height).clamp(1 / 3, 3.0);
-    var tileWidth = math.min(
-      math.min(maximumWidth, maxWidth),
-      width / pixelRatio,
-    );
-    var tileHeight = tileWidth / aspect;
-    final heightLimit = math.min(maximumHeight, maxHeight);
-    if (tileHeight > heightLimit) {
-      tileHeight = heightLimit;
-      tileWidth = tileHeight * aspect;
-    }
-    return Size(
-      math.max(minimumSide, tileWidth),
-      math.max(minimumSide, tileHeight),
-    );
-  }
-
-  /// Null where the content is read only once the suggestion is taken.
   final ui.Image? thumbnail;
   final double maxWidth;
   final double maxHeight;
-
-  /// Moves the image into the composer, where it can get a caption.
   final VoidCallback onAttach;
   final VoidCallback onDismiss;
-
-  /// Whether the tile has its own send button.
   final bool offersSend;
-
-  /// Null while a send is already in flight.
   final VoidCallback? onSend;
 
   @override
@@ -731,112 +686,139 @@ final class _ClipboardImageOfferCardState
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final image = _thumbnail;
-    final size = image == null
-        ? const Size.square(ClipboardImageOfferCard.minimumSide)
-        : ClipboardImageOfferCard.tileSize(
-            image.width,
-            image.height,
-            maxWidth: widget.maxWidth,
-            maxHeight: widget.maxHeight,
-            pixelRatio: MediaQuery.devicePixelRatioOf(context),
-          );
+    final send = widget.offersSend && widget.maxWidth >= 144;
+    final actionWidth = widget.maxWidth - (send ? 96 : 48);
+    final showLabel = actionWidth >= 142;
+    final textScale = MediaQuery.textScalerOf(context);
+    final showHint =
+        textScale.scale(14) + textScale.scale(12) <
+        (widget.maxHeight - 14) / 1.5;
+    final thumbnailSize = math.min(
+      ClipboardImageOfferCard.thumbnailSize,
+      math.min(widget.maxHeight - 12, actionWidth - 12),
+    );
+    final preview = ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: ColoredBox(
+        color: scheme.secondaryContainer,
+        child: SizedBox.square(
+          dimension: thumbnailSize,
+          child: image == null
+              ? Icon(
+                  Icons.content_paste_rounded,
+                  color: scheme.onSecondaryContainer,
+                )
+              : RawImage(image: image, fit: BoxFit.contain),
+        ),
+      ),
+    );
+    final content = ExcludeSemantics(
+      child: Row(
+        mainAxisAlignment: showLabel
+            ? MainAxisAlignment.start
+            : MainAxisAlignment.center,
+        children: [
+          if (showLabel) const SizedBox(width: 8),
+          preview,
+          if (showLabel) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      strings.clipboardImageLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
+                  if (showHint)
+                    Text(
+                      strings.clipboardAddToMessage,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
     return Semantics(
       container: true,
+      explicitChildNodes: true,
       liveRegion: true,
       label: strings.clipboardImageOfferTitle,
-      child: SizedBox(
-        key: const Key('clipboard-image-offer'),
-        width: size.width + ClipboardImageOfferCard.overhang,
-        height: size.height + ClipboardImageOfferCard.overhang,
-        child: Stack(
-          children: [
-            PositionedDirectional(
-              start: ClipboardImageOfferCard._badgeOverhang,
-              top: ClipboardImageOfferCard._badgeOverhang,
-              child: Tooltip(
-                message: strings.clipboardImageOfferAttach,
-                child: Semantics(
-                  button: true,
-                  child: Material(
-                    color: scheme.surfaceContainerHigh,
-                    elevation: 6,
-                    shadowColor: scheme.shadow,
-                    surfaceTintColor: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(color: scheme.outlineVariant),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      key: const Key('clipboard-image-offer-attach'),
-                      onTap: widget.onAttach,
-                      child: image == null
-                          ? SizedBox.fromSize(
-                              size: size,
-                              child: Icon(
-                                Icons.image_outlined,
-                                size: 40,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            )
-                          : RawImage(
-                              image: image,
-                              width: size.width,
-                              height: size.height,
-                              fit: BoxFit.cover,
-                            ),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): widget.onDismiss,
+        },
+        child: FocusTraversalGroup(
+          child: Material(
+            key: const Key('clipboard-image-offer'),
+            color: scheme.surfaceContainerHigh,
+            elevation: 4,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: scheme.outlineVariant),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SizedBox(
+              width: widget.maxWidth,
+              height: widget.maxHeight,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Tooltip(
+                      message: strings.clipboardImageOfferAttach,
+                      child: Semantics(
+                        button: true,
+                        child: InkWell(
+                          key: const Key('clipboard-image-offer-attach'),
+                          onTap: widget.onAttach,
+                          child: SizedBox.expand(child: content),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ),
-            PositionedDirectional(
-              start: 0,
-              top: 0,
-              child: IconButton(
-                key: const Key('clipboard-image-offer-dismiss'),
-                tooltip: strings.clipboardImageOfferDismiss,
-                onPressed: widget.onDismiss,
-                iconSize: 16,
-                // A 24 dp disc inside the full 48 dp touch target.
-                style: IconButton.styleFrom(
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                  minimumSize: const Size.square(24),
-                  fixedSize: const Size.square(24),
-                  padding: EdgeInsets.zero,
-                  backgroundColor: scheme.surfaceContainerHighest,
-                  foregroundColor: scheme.onSurface,
-                  elevation: 2,
-                  shadowColor: scheme.shadow,
-                  side: BorderSide(color: scheme.outlineVariant),
-                ),
-                icon: const Icon(Icons.close_rounded),
-              ),
-            ),
-            if (widget.offersSend)
-              PositionedDirectional(
-                end: 0,
-                bottom: 0,
-                child: IconButton.filled(
-                  key: const Key('clipboard-image-offer-send'),
-                  tooltip: strings.clipboardImageOfferSend,
-                  onPressed: widget.onSend,
-                  // Smaller than the composer's own send button, so the two
-                  // are not read as one control; the target stays 48 dp.
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.padded,
-                    minimumSize: const Size.square(40),
-                    fixedSize: const Size.square(40),
-                    iconSize: 20,
-                    elevation: 3,
-                    shadowColor: scheme.shadow,
+                  if (send)
+                    IconButton.filled(
+                      key: const Key('clipboard-image-offer-send'),
+                      tooltip: strings.clipboardImageOfferSend,
+                      onPressed: widget.onSend,
+                      style: IconButton.styleFrom(
+                        visualDensity: VisualDensity.standard,
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        minimumSize: const Size.square(36),
+                        fixedSize: const Size.square(36),
+                        padding: EdgeInsets.zero,
+                      ),
+                      icon: const Icon(Icons.arrow_upward_rounded, size: 20),
+                    ),
+                  IconButton(
+                    key: const Key('clipboard-image-offer-dismiss'),
+                    tooltip: strings.clipboardImageOfferDismiss,
+                    onPressed: widget.onDismiss,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(48),
+                      visualDensity: VisualDensity.standard,
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 20),
                   ),
-                  icon: const Icon(Icons.send_rounded),
-                ),
+                ],
               ),
-          ],
+            ),
+          ),
         ),
       ),
     );

@@ -7,7 +7,7 @@ import 'package:pasteboard/pasteboard.dart';
 import '../composer/clipboard_image_source.dart';
 
 bool get imageClipboardSupported =>
-    kIsWeb || defaultTargetPlatform != TargetPlatform.linux;
+    kIsWeb || defaultTargetPlatform != TargetPlatform.fuchsia;
 
 Future<bool> copyImageBytes(Uint8List bytes) async {
   if (!imageClipboardSupported) return false;
@@ -36,6 +36,9 @@ Future<bool> copyImageBytes(Uint8List bytes) async {
               return await ChannelClipboardImageSource.android.writePng(
                 pngBytes,
               );
+            }
+            if (!kIsWeb && Platform.isLinux) {
+              return await ChannelClipboardImageSource.linux.writePng(pngBytes);
             }
             await Pasteboard.writeImage(pngBytes);
             return true;

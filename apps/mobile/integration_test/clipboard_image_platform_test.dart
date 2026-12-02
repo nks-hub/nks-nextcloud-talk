@@ -20,9 +20,11 @@ void main() {
   testWidgets(
     'a real image clip attaches without opening the keyboard',
     (tester) async {
-      final source = Platform.isAndroid
-          ? ChannelClipboardImageSource.android
-          : ChannelClipboardImageSource.macOS;
+      final source = switch (Platform.operatingSystem) {
+        'android' => ChannelClipboardImageSource.android,
+        'linux' => ChannelClipboardImageSource.linux,
+        _ => ChannelClipboardImageSource.macOS,
+      };
       final focus = FocusNode();
       final refresh = ValueNotifier(false);
       final attached = <PastedImage>[];
@@ -69,7 +71,7 @@ void main() {
       expect(attach, findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
-    skip: !Platform.isAndroid && !Platform.isMacOS,
+    skip: !Platform.isAndroid && !Platform.isMacOS && !Platform.isLinux,
   );
 }
 

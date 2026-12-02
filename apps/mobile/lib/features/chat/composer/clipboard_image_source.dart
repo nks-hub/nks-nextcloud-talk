@@ -56,6 +56,9 @@ final clipboardImageSourceProvider = Provider<ClipboardImageSource?>((ref) {
   if (Platform.isMacOS) {
     return ChannelClipboardImageSource.macOS;
   }
+  if (Platform.isLinux) {
+    return ChannelClipboardImageSource.linux;
+  }
   if (Platform.isWindows) {
     return const WindowsClipboardImageSource();
   }
@@ -124,6 +127,7 @@ final class ChannelClipboardImageSource implements ClipboardImageSource {
     if (watch == null) {
       _channel.setMethodCallHandler((call) async {
         if (call.method == 'changed') {
+          _peeking = null;
           _changes.value++;
         }
       });
@@ -145,6 +149,13 @@ final class ChannelClipboardImageSource implements ClipboardImageSource {
     readNeedsConsent: true,
     idSurvivesRestart: (id) => false,
   );
+
+  static final ChannelClipboardImageSource linux =
+      ChannelClipboardImageSource._(
+        readNeedsConsent: false,
+        offersWhileVisible: true,
+        idSurvivesRestart: (id) => false,
+      );
 
   static final ChannelClipboardImageSource macOS =
       ChannelClipboardImageSource._(
@@ -176,9 +187,18 @@ final class ChannelClipboardImageSource implements ClipboardImageSource {
   final bool offersWhileVisible;
 
   @override
-  Future<String?> peek() => _peeking ??= _channel
-      .invokeMethod<String>('peek')
-      .whenComplete(() => _peeking = null);
+  Future<String?> peek() {
+    final pending = _peeking;
+    if (pending != null) return pending;
+    late final Future<String?> request;
+    request = _channel
+        .invokeMethod<String>('peek')
+        .timeout(const Duration(seconds: 1), onTimeout: () => null)
+        .whenComplete(() {
+          if (identical(_peeking, request)) _peeking = null;
+        });
+    return _peeking = request;
+  }
 
   @override
   bool survivesRestart(String id) => idSurvivesRestart(id);

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextcloudtalk/features/chat/composer/clipboard_image_offer.dart';
@@ -534,8 +535,7 @@ void main() {
 
     // Level with the tile, on the other side of the pane.
     await tester.tapAt(Offset(40, tile.center.dy));
-    // In the tile's own box, but on the corner neither button covers.
-    await tester.tapAt(tile.topRight + const Offset(-4, 4));
+    await tester.tapAt(tile.topRight + const Offset(-4, -4));
     expect(taps, 2);
     expect(find.byKey(_card), findsOneWidget);
     expect(attached, isEmpty);
@@ -609,71 +609,36 @@ void main() {
 
     expect(bitmapFileFromDib(Uint8List(12)), isNull);
   });
-  test('the tile keeps the shape and at most the size of the picture', () {
-    void tile(
-      int w,
-      int h,
-      double width,
-      double height, {
-      double maxWidth = 400,
-      double maxHeight = 400,
-      double pixelRatio = 1,
-    }) {
-      final size = ClipboardImageOfferCard.tileSize(
-        w,
-        h,
-        maxWidth: maxWidth,
-        maxHeight: maxHeight,
-        pixelRatio: pixelRatio,
-      );
-      expect(size.width, moreOrLessEquals(width), reason: '$w x $h');
-      expect(size.height, moreOrLessEquals(height), reason: '$w x $h');
-    }
-
-    // A full HD screenshot: as wide as allowed, its own 16:9 shape.
-    tile(1920, 1080, 220, 220 * 1080 / 1920);
-    // A phone screenshot: as tall as allowed, cropped to the narrowest tile.
-    tile(1080, 2400, 96, 160);
-    // A thin strip is cropped to a tile instead of becoming a line.
-    tile(3000, 40, 220, 96);
-    // A narrow pane gets a narrower tile.
-    tile(1920, 1080, 180, 180 * 1080 / 1920, maxWidth: 180);
-    // Little room above the composer makes it lower, in the same shape.
-    tile(1920, 1080, 110 * 1920 / 1080, 110, maxHeight: 110);
-    // A small picture keeps the size it has on the screen it came from.
-    tile(200, 150, 200, 150);
-    tile(400, 300, 200, 150, pixelRatio: 2);
-    // A tiny one is raised to a tile still worth a tap.
-    tile(16, 16, 96, 96);
-  });
-
-  testWidgets('a big screenshot shows larger than a small one, in its shape', (
+  testWidgets('a panorama keeps its proportions in a bounded preview', (
     tester,
   ) async {
-    final wide = await _png(tester, 1600, 900);
-    final tall = await _png(tester, 400, 900);
-    final small = await _png(tester, 150, 100);
-    clipboard.copyImage('clip-wide', wide);
+    clipboard.copyImage('panorama', await _png(tester, 3000, 40));
     await pumpComposer(tester);
     await focusField(tester);
-    final picture = find.byKey(const Key('clipboard-image-offer-attach'));
-    final wideSize = tester.getSize(picture);
+    final preview = tester.widget<RawImage>(find.byType(RawImage));
+    expect(preview.fit, BoxFit.contain);
     expect(
-      wideSize.width / wideSize.height,
-      moreOrLessEquals(16 / 9, epsilon: 0.05),
+      preview.image!.width,
+      lessThanOrEqualTo(
+        ClipboardImageOfferCard.thumbnailSize * tester.view.devicePixelRatio,
+      ),
     );
+    expect(preview.image!.height, lessThan(preview.image!.width));
+  });
 
-    clipboard.copyImage('clip-tall', tall);
+  testWidgets('Escape dismisses the focused offer without closing the room', (
+    tester,
+  ) async {
+    clipboard.copyImage('clip-1', tinyPng);
+    await pumpComposer(tester);
+    await focusField(tester);
+    Focus.of(tester.element(find.byIcon(Icons.close_rounded))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(tester);
-    final tallSize = tester.getSize(picture);
-    expect(tallSize.height, greaterThan(tallSize.width));
-    expect(tallSize.height, lessThanOrEqualTo(160 + 1));
-
-    // 150 x 100 pixels are 50 x 33 dp on this 3x screen, raised to the
-    // smallest tile instead of being blown up to the box.
-    clipboard.copyImage('clip-small', small);
-    await settle(tester);
-    expect(tester.getSize(picture), const Size(96, 96));
+    expect(find.byKey(_card), findsNothing);
+    expect(find.byKey(_field), findsOneWidget);
+    expect(attached, isEmpty);
   });
 
   testWidgets('a clipboard still held by the screenshot tool is asked again', (
@@ -809,7 +774,7 @@ void main() {
   });
 
   testWidgets('a newer clip that cannot be read yet takes the older tile '
-      'away and is asked again on a later look', (tester) async {
+      'away and can be retried directly', (tester) async {
     clipboard
       ..offersWhileVisible = true
       ..copyImage('clip-1', tinyPng);
@@ -826,14 +791,13 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.byKey(_card), findsNothing, reason: 'clip-1 is not shown');
+    expect(find.byType(RawImage), findsNothing, reason: 'clip-1 is not shown');
+    expect(find.byKey(const Key('clipboard-image-offer-send')), findsNothing);
     expect(clipboard.reads, 4);
-
-    // A busy clipboard says nothing about the clip itself.
-    toBackground(tester);
-    toForeground(tester);
+    await tester.tap(find.byKey(const Key('clipboard-image-offer-attach')));
     await settle(tester);
-    expect(find.byKey(_card), findsOneWidget);
+    expect(attached.single.bytes, same(tinyPng));
+    expect(sends, 0);
     expect(clipboard.reads, 5);
   });
 
@@ -995,6 +959,26 @@ void main() {
       expect(find.byKey(_card), findsNothing);
       expect(clipboard.reads, 0);
     });
+
+    testWidgets('simultaneous sends in two panes attach the image once', (
+      tester,
+    ) async {
+      clipboard.copyImage('clip-1', tinyPng);
+      await pumpPanes(tester);
+      await settle(tester);
+      final cards = tester
+          .widgetList<ClipboardImageOfferCard>(
+            find.byType(ClipboardImageOfferCard),
+          )
+          .toList();
+      expect(cards, hasLength(2));
+      for (final card in cards) {
+        card.onSend!();
+      }
+      await settle(tester);
+      expect(attached, hasLength(1));
+      expect(sends, 1);
+    });
   });
 
   testWidgets('a clipboard bitmap with a colour table is read past it', (
@@ -1108,31 +1092,24 @@ void main() {
     tester,
   ) async {
     addTearDown(tester.view.reset);
-    final wide = await _png(tester, 1600, 900);
-    final picture = find.byKey(const Key('clipboard-image-offer-attach'));
-    clipboard.copyImage('clip-1', wide);
-    await pumpComposer(tester, paneWidth: 300);
+    clipboard.copyImage('clip-1', tinyPng);
+    await pumpComposer(tester, paneWidth: 180);
     await focusField(tester);
-    expect(tester.getSize(picture).width, moreOrLessEquals(150));
+    expect(tester.getSize(find.byKey(_card)).width, 180);
+    expect(find.text('Image from clipboard'), findsNothing);
+    expect(find.byTooltip('Send the image'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
-    // A low window: 110 dp left for the picture between a top bar and the
-    // composer, so the tile gets lower and stays below that bar.
     await pumpComposer(tester);
     await settle(tester);
+    expect(find.text('Image from clipboard'), findsOneWidget);
     final field = tester.getSize(find.byKey(_field)).height;
     double windowFor(double room) =>
-        3 *
-        (kToolbarHeight + 16 + ClipboardImageOfferCard.overhang + room + field);
-    tester.view.physicalSize = Size(2400, windowFor(110));
+        tester.view.devicePixelRatio * (kToolbarHeight + 12 + room + field);
+    tester.view.physicalSize = Size(2400, windowFor(52));
     await settle(tester);
-    expect(tester.getSize(picture).height, moreOrLessEquals(110));
-    expect(
-      tester.getRect(find.byKey(_card)).top,
-      moreOrLessEquals(kToolbarHeight),
-    );
-
-    // Too low for any tile worth a tap: none is shown.
-    tester.view.physicalSize = Size(2400, windowFor(80));
+    expect(tester.getSize(find.byKey(_card)).height, moreOrLessEquals(52));
+    tester.view.physicalSize = Size(2400, windowFor(46));
     await settle(tester);
     expect(find.byKey(_card), findsNothing);
 
