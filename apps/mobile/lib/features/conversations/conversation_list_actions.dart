@@ -17,6 +17,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../calls/call_state.dart';
 import '../chat/outgoing_message_status.dart';
 import '../chat/chat_room_pane.dart';
+import '../chat/chat_context_menu.dart';
 import '../rooms/room_settings_service.dart';
 import 'conversation_avatar.dart' show ConversationRoomType;
 import 'conversation_avatar_widget.dart';
@@ -28,8 +29,6 @@ import 'conversation_sync_service.dart';
 part 'conversation_list_header.dart';
 part 'conversation_list_drafts.dart';
 part 'conversation_list_undelivered.dart';
-
-enum _ConversationAction { markUnread, toggleArchived }
 
 enum _ConversationListFilter { unread, mentions, archived, drafts, undelivered }
 
@@ -117,7 +116,10 @@ final class _ConversationListViewState
     });
   }
 
-  Future<void> _openActions(CachedConversation conversation) async {
+  Future<void> _openActions(
+    CachedConversation conversation, [
+    Offset? position,
+  ]) async {
     final account = widget.account;
     final accountId = account.id;
     final canMarkUnread =
@@ -130,68 +132,69 @@ final class _ConversationListViewState
       return;
     }
     final strings = AppLocalizations.of(context);
-    final action = await showModalBottomSheet<_ConversationAction>(
+    final entries = [
+      if (canMarkUnread)
+        ChatContextMenuEntry(
+          key: const Key('conversation-action-mark-unread'),
+          icon: Icons.mark_chat_unread_outlined,
+          label: strings.conversationActionMarkUnread,
+          onSelected: () => _runAction(
+            () => ref
+                .read(roomSettingsServiceProvider)
+                .markConversationUnread(
+                  accountId: accountId,
+                  roomToken: conversation.token,
+                ),
+            accountId: accountId,
+          ),
+        ),
+      if (canToggleArchived)
+        ChatContextMenuEntry(
+          key: const Key('conversation-action-archive'),
+          icon: conversation.isArchived
+              ? Icons.unarchive_outlined
+              : Icons.archive_outlined,
+          label: conversation.isArchived
+              ? strings.conversationActionUnarchive
+              : strings.conversationActionArchive,
+          onSelected: () => _runAction(
+            () => ref
+                .read(roomSettingsServiceProvider)
+                .setArchived(
+                  accountId: accountId,
+                  roomToken: conversation.token,
+                  archived: !conversation.isArchived,
+                ),
+            accountId: accountId,
+          ),
+        ),
+    ];
+    if (position != null && context.usesDesktopDensity) {
+      await showChatContextMenu(
+        context: context,
+        position: position,
+        groups: [entries],
+      );
+      return;
+    }
+    final chosen = await showModalBottomSheet<ChatContextMenuEntry>(
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (canMarkUnread)
+            for (final entry in entries)
               ListTile(
-                key: const Key('conversation-action-mark-unread'),
-                leading: const Icon(Icons.mark_chat_unread_outlined),
-                title: Text(strings.conversationActionMarkUnread),
-                onTap: () => Navigator.of(
-                  sheetContext,
-                ).pop(_ConversationAction.markUnread),
-              ),
-            if (canToggleArchived)
-              ListTile(
-                key: const Key('conversation-action-archive'),
-                leading: Icon(
-                  conversation.isArchived
-                      ? Icons.unarchive_outlined
-                      : Icons.archive_outlined,
-                ),
-                title: Text(
-                  conversation.isArchived
-                      ? strings.conversationActionUnarchive
-                      : strings.conversationActionArchive,
-                ),
-                onTap: () => Navigator.of(
-                  sheetContext,
-                ).pop(_ConversationAction.toggleArchived),
+                key: entry.key,
+                leading: Icon(entry.icon),
+                title: Text(entry.label),
+                onTap: () => Navigator.pop(sheetContext, entry),
               ),
           ],
         ),
       ),
     );
-    if (!mounted || action == null) {
-      return;
-    }
-    switch (action) {
-      case _ConversationAction.markUnread:
-        await _runAction(
-          () => ref
-              .read(roomSettingsServiceProvider)
-              .markConversationUnread(
-                accountId: accountId,
-                roomToken: conversation.token,
-              ),
-          accountId: accountId,
-        );
-      case _ConversationAction.toggleArchived:
-        await _runAction(
-          () => ref
-              .read(roomSettingsServiceProvider)
-              .setArchived(
-                accountId: accountId,
-                roomToken: conversation.token,
-                archived: !conversation.isArchived,
-              ),
-          accountId: accountId,
-        );
-    }
+    if (mounted) chosen?.onSelected();
   }
 
   Future<void> _runAction(
@@ -383,6 +386,8 @@ final class _ConversationListViewState
             selected: conversation.token == widget.selectedToken,
             onTap: () => widget.onSelect(conversation),
             onLongPress: () => _openActions(conversation),
+            onSecondaryTapUp: (details) =>
+                _openActions(conversation, details.globalPosition),
           );
         },
       ),
@@ -397,6 +402,7 @@ final class _ConversationTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.onLongPress,
+    required this.onSecondaryTapUp,
   });
 
   final StoredAccount account;
@@ -404,6 +410,7 @@ final class _ConversationTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final GestureTapUpCallback onSecondaryTapUp;
 
   @override
   Widget build(BuildContext context) {
@@ -453,11 +460,8 @@ final class _ConversationTile extends StatelessWidget {
             color: tileColor,
             borderRadius: BorderRadius.circular(selected ? 10 : 0),
             clipBehavior: Clip.antiAlias,
-            // Right-click reaches the same sheet as a long press: holding a
-            // mouse button down is the wrong gesture on a desktop, and the two
-            // never collide because no pointer produces both.
             child: GestureDetector(
-              onSecondaryTap: onLongPress,
+              onSecondaryTapUp: onSecondaryTapUp,
               child: InkWell(
                 onTap: onTap,
                 onLongPress: onLongPress,

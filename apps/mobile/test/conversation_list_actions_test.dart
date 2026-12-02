@@ -334,36 +334,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a right click opens the same actions as a long press', (
-    tester,
-  ) async {
-    await setTalkFeatures(_markUnreadAndArchiveTalkFeatures);
-    final conversation = await insertConversation(token: 'roomread');
+  testWidgets(
+    'right click opens compact desktop conversation actions',
+    (tester) async {
+      await setTalkFeatures(_markUnreadAndArchiveTalkFeatures);
+      final conversation = await insertConversation(token: 'roomread');
 
-    await tester.pumpWidget(
-      app(
-        conversations: [conversation],
-        client: MockClient((request) async => http.Response('', 404)),
-      ),
-    );
-    await tester.pump();
+      await tester.pumpWidget(
+        app(
+          conversations: [conversation],
+          client: MockClient((request) async => http.Response('', 404)),
+        ),
+      );
+      await tester.pump();
 
-    // Holding a mouse button down is the wrong gesture on a desktop, so the
-    // sheet has to be reachable with the secondary button.
-    final tile = find.byKey(const Key('conversation-tile-roomread'));
-    await tester.tapAt(tester.getCenter(tile), buttons: kSecondaryButton);
-    await tester.pumpAndSettle();
+      final tile = find.byKey(const Key('conversation-tile-roomread'));
+      await tester.tapAt(tester.getCenter(tile), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const Key('conversation-action-mark-unread')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('conversation-action-archive')),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      expect(
+        find.byKey(const Key('conversation-action-mark-unread')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('conversation-action-archive')),
+        findsOneWidget,
+      );
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(
+        tester
+            .getSize(find.byKey(const Key('conversation-action-archive')))
+            .height,
+        inInclusiveRange(32, 47),
+      );
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.desktop(),
+  );
 
   testWidgets('mark-unread stays hidden for a supported unread conversation', (
     tester,

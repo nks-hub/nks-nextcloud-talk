@@ -1,6 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/desktop_metrics.dart';
+
 /// One command of the right-click menu over a message.
 final class ChatContextMenuEntry {
   const ChatContextMenuEntry({
@@ -196,23 +198,29 @@ Future<void> showChatContextMenu({
   final overlay =
       Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
   final local = overlay.globalToLocal(position);
+  final compact = context.usesDesktopDensity;
   final chosen = await showMenu<ChatContextMenuEntry>(
     context: context,
+    menuPadding: compact ? const EdgeInsets.symmetric(vertical: 4) : null,
     position: RelativeRect.fromRect(
       Rect.fromLTWH(local.dx, local.dy, 0, 0),
       Offset.zero & overlay.size,
     ),
     items: [
       for (var index = 0; index < nonEmpty.length; index++) ...[
-        if (index > 0) const PopupMenuDivider(),
+        if (index > 0) PopupMenuDivider(height: compact ? 7 : 16),
         for (final entry in nonEmpty[index])
           PopupMenuItem<ChatContextMenuEntry>(
             key: entry.key,
             value: entry,
+            height: compact ? 32 : kMinInteractiveDimension,
+            padding: compact
+                ? const EdgeInsets.symmetric(horizontal: 10)
+                : null,
             child: Row(
               children: [
-                Icon(entry.icon, size: 20),
-                const SizedBox(width: 12),
+                Icon(entry.icon, size: compact ? 16 : 20),
+                SizedBox(width: compact ? 8 : 12),
                 Flexible(child: Text(entry.label)),
               ],
             ),
@@ -220,5 +228,5 @@ Future<void> showChatContextMenu({
       ],
     ],
   );
-  chosen?.onSelected();
+  if (context.mounted) chosen?.onSelected();
 }

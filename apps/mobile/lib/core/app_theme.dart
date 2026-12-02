@@ -171,6 +171,18 @@ abstract final class AppTheme {
         bodyMedium: base.textTheme.bodyMedium?.copyWith(height: 1.45),
         bodySmall: base.textTheme.bodySmall?.copyWith(height: 1.4),
       ),
+      menuButtonTheme: pointer
+          ? const MenuButtonThemeData(
+              style: ButtonStyle(
+                minimumSize: WidgetStatePropertyAll(Size(0, 40)),
+                iconSize: WidgetStatePropertyAll(16),
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 10),
+                ),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            )
+          : null,
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         isDense: pointer,
