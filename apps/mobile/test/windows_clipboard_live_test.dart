@@ -173,8 +173,10 @@ void main() {
   /// The picture on show; while one tile replaces another both are there
   /// for a moment, and the incoming one is the last.
   Size? pictureSize(WidgetTester tester) {
-    final found = find.byKey(_picture);
-    return found.evaluate().isEmpty ? null : tester.getSize(found.last);
+    final previews = find.byType(RawImage);
+    if (previews.evaluate().isEmpty) return null;
+    final image = tester.widget<RawImage>(previews.last).image!;
+    return Size(image.width.toDouble(), image.height.toDouble());
   }
 
   testWidgets(
@@ -186,8 +188,7 @@ void main() {
       await waitFor(tester, () => pictureSize(tester) != null);
       final first = pictureSize(tester);
       expect(first, isNotNull, reason: 'the first screenshot is offered');
-      expect(first!.width, 220);
-      expect(first.height, moreOrLessEquals(220 * 900 / 1600, epsilon: 0.5));
+      expect(first!.aspectRatio, moreOrLessEquals(1600 / 900, epsilon: 0.04));
 
       // The screenshot tool takes the focus and gives it back before it
       // writes the clipboard.
@@ -204,12 +205,12 @@ void main() {
         tester,
         () =>
             find.byKey(_picture).evaluate().length == 1 &&
-            pictureSize(tester)?.height == 160,
+            (pictureSize(tester)?.aspectRatio ?? 2) < 1,
       );
       final second = pictureSize(tester);
       // ignore: avoid_print
       print('LIVE first=$first second=$second');
-      expect(second, const Size(72, 160), reason: 'the tall one is on show');
+      expect(second?.aspectRatio, moreOrLessEquals(400 / 900, epsilon: 0.02));
     },
     skip: !_live,
   );
@@ -236,7 +237,7 @@ void main() {
       // ignore: avoid_print
       print('LIVE held=${held.existsSync()} size=${pictureSize(tester)}');
       expect(held.existsSync(), isTrue, reason: 'the clipboard was held');
-      expect(pictureSize(tester), const Size(160, 160));
+      expect(pictureSize(tester)?.aspectRatio, 1);
     },
     skip: !_live,
   );

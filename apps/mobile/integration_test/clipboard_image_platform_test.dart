@@ -23,6 +23,7 @@ void main() {
       final source = switch (Platform.operatingSystem) {
         'android' => ChannelClipboardImageSource.android,
         'linux' => ChannelClipboardImageSource.linux,
+        'windows' => const WindowsClipboardImageSource(),
         _ => ChannelClipboardImageSource.macOS,
       };
       final focus = FocusNode();
@@ -71,7 +72,11 @@ void main() {
       expect(attach, findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
-    skip: !Platform.isAndroid && !Platform.isMacOS && !Platform.isLinux,
+    skip:
+        !Platform.isAndroid &&
+        !Platform.isMacOS &&
+        !Platform.isLinux &&
+        !Platform.isWindows,
   );
 }
 
