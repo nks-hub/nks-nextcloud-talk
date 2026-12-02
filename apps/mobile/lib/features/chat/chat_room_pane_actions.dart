@@ -361,13 +361,13 @@ extension _ChatRoomPaneActions on _ChatRoomPaneState {
     String? filePath,
   }) async {
     final accountId = widget.account.id;
-    target ??= await showModalBottomSheet<CachedConversation>(
+    target ??= await showDialog<CachedConversation>(
       context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => _ForwardTargetSheet(
+      builder: (_) => ForwardTargetDialog(
         account: widget.account,
         excludedToken: widget.conversation.token,
+        text: text,
+        filePath: filePath,
       ),
     );
     if (target == null || !mounted) {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextcloudtalk/app_providers.dart';
 import 'package:nextcloudtalk/data/app_database.dart';
+import 'package:nextcloudtalk/data/conversation_avatar_repository.dart';
 import 'package:nextcloudtalk/features/share/incoming_share_bridge.dart';
 import 'package:nextcloudtalk/features/share/incoming_share_coordinator.dart';
 import 'package:nextcloudtalk/features/share/incoming_share_host.dart';
@@ -258,10 +261,10 @@ void main() {
   );
 
   test(
-    'share targets omit read-only, archived and file-refusing rooms',
+    'share targets respect chat permissions, lobby, archive and file capabilities',
     () async {
       final accounts = <StoredAccount>[
-        for (var index = 0; index < 4; index++)
+        for (var index = 0; index < 6; index++)
           StoredAccount(
             id: 'account-$index',
             serverUrl: 'https://server-$index.example.invalid',
@@ -277,6 +280,12 @@ void main() {
         'account-1': _shareRoom('account-1').copyWith(readOnly: 1),
         'account-2': _shareRoom('account-2').copyWith(isArchived: true),
         'account-3': _shareRoom('account-3'),
+        'account-4': _shareRoom(
+          'account-4',
+        ).copyWith(rawJson: '{"permissions":2}'),
+        'account-5': _shareRoom(
+          'account-5',
+        ).copyWith(rawJson: '{"lobbyState":1,"participantType":3}'),
       };
       final acceptanceChecks = <String>[];
 
@@ -496,6 +505,149 @@ void main() {
     expect(sent?.roomToken, 'room-7');
   });
 
+  testWidgets(
+    'a recipient loads their picture from their own account after retry',
+    (tester) async {
+      const account = StoredAccount(
+        id: 'account-a',
+        serverUrl: 'https://cloud.example.invalid',
+        loginName: 'user',
+        serverProductName: 'Nextcloud',
+        talkFeaturesJson: '[]',
+        selected: true,
+        createdAtMillis: 0,
+      );
+      final room = _shareRoom(
+        account.id,
+      ).copyWith(roomType: 1, roomName: 'recipient');
+      final requested = <ConversationAvatarProviderKey>[];
+      var attempts = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            conversationAvatarProvider.overrideWith((ref, key) async {
+              requested.add(key);
+              return ConversationAvatarImage(
+                body: base64Decode(
+                  'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+                ),
+                contentType: 'image/gif',
+                isCustomAvatar: true,
+              );
+            }),
+          ],
+          child: _localizedApp(
+            IncomingShareTargetDialog(
+              share: const IncomingShare(id: 'text', text: 'hello', file: null),
+              loadAccounts: () async {
+                if (++attempts == 1) throw StateError('offline');
+                return loadIncomingShareAccounts(
+                  accounts: [account],
+                  forFile: false,
+                  conversations: (_) async => [room],
+                  acceptsFiles: (_, _) async => true,
+                );
+              },
+              send: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(requested.single.account.id, account.id);
+      expect(requested.single.uri.pathSegments, contains('recipient'));
+      final tile = find.byKey(
+        Key('incoming-share-room-${account.id}-${room.token}'),
+      );
+      expect(
+        find.descendant(of: tile, matching: find.byType(Image)),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'phone keyboard keeps the search focused and a hidden recipient cannot be sent',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 640);
+      addTearDown(tester.view.reset);
+      IncomingShareTarget? sent;
+      await tester.pumpWidget(
+        _localizedApp(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<bool>(
+                context: context,
+                builder: (_) => IncomingShareTargetDialog(
+                  share: const IncomingShare(
+                    id: 'text',
+                    text: 'hello',
+                    file: null,
+                    shortcutId: 'account|old',
+                  ),
+                  loadAccounts: () async => const [
+                    IncomingShareAccount(
+                      id: 'account',
+                      label: 'Account',
+                      rooms: [
+                        IncomingShareRoom(token: 'old', label: 'Old choice'),
+                        IncomingShareRoom(token: 'new', label: 'New choice'),
+                      ],
+                    ),
+                  ],
+                  send: (target) async => sent = target,
+                ),
+              ),
+              child: const Text('Open picker'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open picker'));
+      await tester.pumpAndSettle();
+      final search = find.byKey(const Key('incoming-share-search'));
+      await tester.tap(search);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 360);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      await tester.enterText(search, 'new');
+      await tester.pumpAndSettle();
+      expect(find.text('Old choice'), findsNothing);
+      final send = find.byKey(const Key('incoming-share-send'));
+      final scroll = find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      );
+      await tester.scrollUntilVisible(
+        send.hitTestable(),
+        100,
+        scrollable: scroll,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(send).onPressed, isNull);
+      final tile = find.byKey(const Key('incoming-share-room-account-new'));
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(sent?.roomToken, 'new');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('a large target list builds rows lazily and reaches the end', (
     tester,
   ) async {
@@ -534,13 +686,20 @@ void main() {
     );
 
     await tester.scrollUntilVisible(
-      find.byKey(const Key('incoming-share-room-account-a-room-79')),
-      500,
+      find
+          .byKey(const Key('incoming-share-room-account-a-room-79'))
+          .hitTestable(),
+      400,
       scrollable: find.descendant(
         of: listFinder,
-        matching: find.byType(Scrollable),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const Key('incoming-share-room-account-a-room-79')),
     );

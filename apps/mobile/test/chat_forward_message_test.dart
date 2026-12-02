@@ -372,6 +372,9 @@ void main() {
     expect(target, findsOneWidget);
 
     await tester.tap(target);
+    await tester.pump();
+    expect(postedRooms, isEmpty);
+    await tester.tap(find.byKey(const Key('chat-forward-send')));
     await flush(tester);
 
     expect(postedRooms, ['roomb456']);
@@ -431,6 +434,8 @@ void main() {
     await tester.tap(
       find.byKey(const Key('chat-forward-conversation-roomb456')),
     );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chat-forward-send')));
     await flush(tester);
 
     expect(sharedFiles, ['roomb456:/Talk/plan.pdf']);
@@ -531,6 +536,8 @@ void main() {
     await tester.tap(
       find.byKey(const Key('chat-forward-conversation-roomb456')),
     );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chat-forward-send')));
     await flush(tester);
 
     expect(sharedFiles, ['roomb456:/Talk/photo-2.png']);
@@ -588,6 +595,8 @@ void main() {
     await tester.tap(
       find.byKey(const Key('chat-forward-conversation-roomb456')),
     );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chat-forward-send')));
     await flush(tester);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -610,6 +619,8 @@ void main() {
       await tester.tap(
         find.byKey(const Key('chat-forward-conversation-roomb456')),
       );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('chat-forward-send')));
       await flush(tester);
 
       expect(postedRooms, isEmpty);

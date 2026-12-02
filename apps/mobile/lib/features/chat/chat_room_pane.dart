@@ -24,6 +24,7 @@ import 'package:talk_protocol/talk_protocol.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_providers.dart';
+import '../share/share_target_dialog.dart';
 import '../../core/desktop_metrics.dart';
 import '../../core/foreground_sync_loop.dart';
 import '../../core/giphy_reference.dart';
@@ -102,7 +103,6 @@ import 'composer/mention_suggestions.dart';
 import 'composer/reply_templates.dart';
 
 export 'chat_thread_context.dart';
-
 part 'chat_room_pane_actions.dart';
 part 'chat_room_pane_stickers.dart';
 part 'chat_room_pane_sticker_composer.dart';
