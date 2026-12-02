@@ -11,4 +11,4 @@
 const appVersionName = '1.3.4';
 
 /// Build number part of the pubspec `version:` field. See [appVersionName].
-const appBuildNumber = '135';
+const appBuildNumber = '136';
