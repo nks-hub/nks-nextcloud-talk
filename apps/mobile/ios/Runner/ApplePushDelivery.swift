@@ -1,4 +1,9 @@
 import Foundation
+#if os(macOS)
+import FlutterMacOS
+#else
+import Flutter
+#endif
 
 /// Holds the APNs device token and incoming notifications until Flutter is
 /// ready for them.
@@ -317,5 +322,51 @@ final class ApplePushNotificationActionDelivery {
     let workItem = DispatchWorkItem(block: action)
     DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
     return { workItem.cancel() }
+  }
+}
+
+extension ApplePushDelivery {
+  private static let identityQueue = DispatchQueue(label: "com.nkshub.nextcloudtalk.room-identities")
+
+  /// Room names and thumbnails are shared with the extension via Keychain.
+  static func recordConversationNames(_ arguments: Any?, _ result: @escaping FlutterResult) {
+    guard let args = arguments as? [String: Any],
+      let accountId = args["accountId"] as? String, !accountId.isEmpty,
+      let rooms = args["rooms"] as? [[String: Any]]
+    else {
+      result(
+        FlutterError(
+          code: "invalid_arguments",
+          message: "Missing accountId or rooms",
+          details: nil
+        )
+      )
+      return
+    }
+    identityQueue.async {
+      var written = 0
+      for room in rooms {
+        guard let token = room["token"] as? String, !token.isEmpty else {
+          continue
+        }
+        // An empty name is a removal, not a blank room: a room that lost its
+        // name must stop attributing notifications to the old one.
+        let name = (room["name"] as? String) ?? ""
+        if name.isEmpty {
+          ConversationIdentityStore.production.forget(accountId: accountId, roomToken: token)
+          continue
+        }
+        if ConversationIdentityStore.production.remember(
+          accountId: accountId,
+          roomToken: token,
+          displayName: name,
+          avatarPng: (room["avatarPng"] as? FlutterStandardTypedData)?.data
+        ) {
+          written += 1
+        }
+      }
+      let count = written
+      DispatchQueue.main.async { result(count) }
+    }
   }
 }

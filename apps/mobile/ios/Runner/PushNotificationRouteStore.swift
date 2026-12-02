@@ -211,26 +211,44 @@ final class ConversationIdentityStore {
   }
 
   @discardableResult
-  func remember(accountId: String, roomToken: String, displayName: String) -> Bool {
+  func remember(accountId: String, roomToken: String, displayName: String, avatarPng: Data? = nil) -> Bool {
     let name = String(displayName.prefix(128))
+    var fields = ["name": name]
+    if let png = avatarPng, !png.isEmpty, png.count <= 64 * 1024 {
+      fields["avatar"] = png.base64EncodedString()
+    }
     guard !accountId.isEmpty, !roomToken.isEmpty, !name.isEmpty,
-      let data = try? JSONSerialization.data(withJSONObject: ["name": name])
+      let data = try? JSONSerialization.data(withJSONObject: fields)
     else {
       return false
     }
     let identifier = Self.identifier(accountId: accountId, roomToken: roomToken)
     lock.lock()
     defer { lock.unlock() }
-    SecItemDelete(itemQuery(identifier: identifier) as CFDictionary)
-    trimOldestEntryIfNeeded()
-    var item = itemQuery(identifier: identifier)
-    item[kSecValueData as String] = data
-    item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-    return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    let query = itemQuery(identifier: identifier)
+    func write(_ value: Data) -> Bool {
+      let update = [kSecValueData as String: value]
+      let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+      if status != errSecItemNotFound { return status == errSecSuccess }
+      trimOldestEntryIfNeeded()
+      var item = query
+      item[kSecValueData as String] = value
+      item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+    if write(data) { return true }
+    guard fields["avatar"] != nil,
+      let nameOnly = try? JSONSerialization.data(withJSONObject: ["name": name])
+    else { return false }
+    return write(nameOnly)
   }
 
   /// Reads without consuming: a room keeps its name across notifications.
   func displayName(accountId: String, roomToken: String) -> String? {
+    identity(accountId: accountId, roomToken: roomToken)?.name
+  }
+
+  func identity(accountId: String, roomToken: String) -> (name: String, avatar: Data?)? {
     guard !accountId.isEmpty, !roomToken.isEmpty else {
       return nil
     }
@@ -248,7 +266,8 @@ final class ConversationIdentityStore {
     else {
       return nil
     }
-    return name
+    let image = (object["avatar"] as? String).flatMap { Data(base64Encoded: $0) }
+    return (name, image)
   }
 
   func forget(accountId: String, roomToken: String) {
@@ -339,6 +358,7 @@ func communicationNotification(
   from content: UNNotificationContent,
   conversationIdentifier: String,
   displayName: String,
+  avatarPng: Data? = nil,
   donate: Bool = true
 ) -> UNNotificationContent? {
   guard !conversationIdentifier.isEmpty, !displayName.isEmpty else {
@@ -352,7 +372,7 @@ func communicationNotification(
     personHandle: handle,
     nameComponents: nil,
     displayName: displayName,
-    image: nil,
+    image: avatarPng.map { INImage(imageData: $0) },
     contactIdentifier: nil,
     customIdentifier: conversationIdentifier
   )

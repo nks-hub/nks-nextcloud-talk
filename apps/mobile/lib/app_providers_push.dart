@@ -383,6 +383,14 @@ final windowsNotificationServiceProvider =
                 abortTrigger: abortTrigger,
               );
         },
+        loadAvatar: (accountId, roomToken, senderId) =>
+            loadDesktopNotificationAvatar(
+              ref.read(accountRepositoryProvider),
+              ref.read(conversationAvatarRepositoryProvider),
+              accountId,
+              roomToken,
+              senderId,
+            ),
         channel: WindowsNotificationChannel(
           onNotificationAction:
               ({
@@ -425,60 +433,93 @@ final windowsNotificationServiceProvider =
       return service;
     });
 
-/// Asks Apple platforms for notification permission, keeps the APNs device
-/// token, and
-/// Keeps the Notification Service Extension supplied with the names of the
-/// rooms each signed-in account knows.
-///
-/// The extension decrypts a push that carries a room token and no name, so
-/// without this it cannot attribute a notification to anybody and iOS shows an
-/// ordinary application banner instead of a message from a conversation.
-/// Watching the cached conversations rather than the sync means a room that is
-/// renamed, joined or left is reflected without a second code path.
-///
-/// Apple only: Android builds its own notifications in process and already has
-/// the name to hand.
-final appleConversationIdentityProvider = Provider<void>((ref) {
+final notificationAvatarVersionsProvider = StreamProvider.autoDispose
+    .family<Map<String, String>, String>(
+      (ref, accountId) => ref
+          .watch(conversationAvatarRepositoryProvider)
+          .watchCachedVersions(accountId),
+    );
+
+/// Mirrors cached room portraits to the Android push receiver and Apple extension.
+final notificationRoomIdentityProvider = Provider<void>((ref) {
   final coordinator = ref.watch(applePushCoordinatorProvider);
-  if (coordinator == null) {
+  final android = Platform.isAndroid && ref.watch(clientPushEnabledProvider);
+  if (coordinator == null && !android) {
     return;
   }
-  // Watched, not listened to. Registering the per-account listeners below
-  // inside an `accountsProvider` callback added a new set on every emission
-  // and removed none, so each conversation change was handed to every set
-  // that had ever been made. Watching rebuilds this provider instead, which
-  // tears the old listeners down before making new ones.
+  // Sync writes unrelated account fields frequently. Only the identity and
+  // avatar capabilities change which room streams or cache keys we need.
+  ref.watch(
+    accountsProvider.select(
+      (state) => state.valueOrNull == null
+          ? null
+          : jsonEncode([
+              for (final a in state.requireValue)
+                [a.id, a.serverUrl, a.talkFeaturesJson],
+            ]),
+    ),
+  );
   final accounts =
-      ref.watch(accountsProvider).valueOrNull ?? const <StoredAccount>[];
-  // What each account was last told, so an unchanged list is not written
-  // again. The names go to the keychain, which is slow enough that writing
-  // twenty of them on every sync was the larger half of this problem.
-  final sent = <String, Map<String, String>>{};
+      ref.read(accountsProvider).valueOrNull ?? const <StoredAccount>[];
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
+  if (android && ref.read(accountsProvider).hasValue) {
+    unawaited(pruneAndroidNotificationAccounts(accounts.map((a) => a.id)));
+  }
+  final sent = <String, Map<String, NotificationRoomIdentity>>{};
   // Keychain writes are asynchronous. Keep only the newest waiting snapshot
   // per account, so a slow write cannot build a queue of stale room lists.
   // Only a fully acknowledged batch advances the sent snapshot; refused or
   // partial writes are retried by the next conversation emission.
-  final desired = <String, Map<String, String>>{};
+  final desired = <String, Map<String, NotificationRoomIdentity>>{};
   final uncertain = <String, Set<String>>{};
   final running = <String>{};
 
-  Future<Map<String, String>> drain(String accountId) async {
+  Future<Map<String, NotificationRoomIdentity>> drain(String accountId) async {
     while (true) {
       final snapshot = desired[accountId]!;
-      final previous = sent[accountId] ?? const <String, String>{};
+      final previous =
+          sent[accountId] ?? const <String, NotificationRoomIdentity>{};
       final changed = <String, String>{
         for (final entry in snapshot.entries)
-          if (previous[entry.key] != entry.value) entry.key: entry.value,
+          if (previous[entry.key] != entry.value) entry.key: entry.value.name,
         for (final token in previous.keys)
           if (!snapshot.containsKey(token)) token: '',
         for (final token in uncertain[accountId] ?? const <String>{})
-          token: snapshot[token] ?? '',
+          token: snapshot[token]?.name ?? '',
       };
-      if (changed.isNotEmpty) {
-        final stored = await coordinator.recordConversationNames(
-          accountId,
-          changed,
-        );
+      final reconcileFiles = android && !sent.containsKey(accountId);
+      if (changed.isNotEmpty || reconcileFiles) {
+        final icons = <String, Uint8List>{};
+        for (final token in changed.keys) {
+          final key = snapshot[token]?.avatarKey;
+          if (key == null) continue;
+          if (disposed) return snapshot;
+          try {
+            final image = await ref
+                .read(conversationAvatarRepositoryProvider)
+                .cached(accountId, key);
+            final png = image == null
+                ? null
+                : await notificationAvatarPng(image);
+            if (png != null) icons[token] = png;
+          } on Object {
+            // A thumbnail read must not prevent a name or deletion from reaching the OS.
+          }
+        }
+        if (disposed) return snapshot;
+        final stored = android
+            ? await writeAndroidNotificationAvatars(
+                accountId,
+                changed,
+                icons,
+                keepRooms: reconcileFiles ? snapshot.keys : null,
+              )
+            : await coordinator!.recordConversationNames(
+                accountId,
+                changed,
+                avatarPngs: icons,
+              );
         final expected = changed.values.where((name) => name.isNotEmpty).length;
         if (stored == expected) {
           sent[accountId] = snapshot;
@@ -503,7 +544,7 @@ final appleConversationIdentityProvider = Provider<void>((ref) {
     if (!running.add(accountId)) {
       return;
     }
-    Map<String, String>? processed;
+    Map<String, NotificationRoomIdentity>? processed;
     try {
       processed = await drain(accountId);
     } finally {
@@ -517,24 +558,37 @@ final appleConversationIdentityProvider = Provider<void>((ref) {
     }
   }
 
-  void schedule(String accountId, Map<String, String> named) {
-    desired[accountId] = Map<String, String>.unmodifiable(named);
+  void schedule(String accountId, Map<String, NotificationRoomIdentity> named) {
+    desired[accountId] = Map<String, NotificationRoomIdentity>.unmodifiable(
+      named,
+    );
     unawaited(start(accountId));
   }
 
   for (final account in accounts) {
-    ref.listen<AsyncValue<List<CachedConversation>>>(
-      conversationsProvider(account.id),
-      (_, rooms) {
-        final named = <String, String>{
-          for (final room in rooms.valueOrNull ?? const <CachedConversation>[])
-            if (room.displayName.trim().isNotEmpty)
-              room.token: room.displayName.trim(),
-        };
-        schedule(account.id, named);
-      },
-      fireImmediately: true,
-    );
+    List<CachedConversation>? rooms;
+    var versions = const <String, String>{};
+    void publish() {
+      if (rooms == null) return;
+      schedule(account.id, {
+        for (final room in rooms!.take(200))
+          if (room.displayName.trim().isNotEmpty)
+            room.token: notificationRoomIdentity(account, room, versions),
+      });
+    }
+
+    ref.listen(notificationAvatarVersionsProvider(account.id), (_, value) {
+      if (value.hasValue) {
+        versions = value.requireValue;
+        publish();
+      }
+    }, fireImmediately: true);
+    ref.listen(conversationsProvider(account.id), (_, value) {
+      if (value.hasValue) {
+        rooms = value.requireValue;
+        publish();
+      }
+    }, fireImmediately: true);
   }
 });
 

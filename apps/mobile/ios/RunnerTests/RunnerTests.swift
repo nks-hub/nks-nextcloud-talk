@@ -922,17 +922,16 @@ final class ConversationIdentityTests: XCTestCase {
   }
 
   func testARememberedRoomIsReadBackByAccountAndToken() {
-    XCTAssertTrue(
-      store.remember(accountId: "a", roomToken: "hqowhbbz", displayName: "Tym NKS")
-    )
+    XCTAssertTrue(store.remember(accountId: "a", roomToken: "hqowhbbz", displayName: "Tym NKS"))
     XCTAssertEqual(store.displayName(accountId: "a", roomToken: "hqowhbbz"), "Tym NKS")
   }
 
-  /// Two accounts can hold the same room token, so the account has to be part
-  /// of the key or one server's name would answer for the other's.
-  func testTheSameTokenOnTwoAccountsKeepsTwoNames() {
-    store.remember(accountId: "a", roomToken: "shared", displayName: "On A")
+  func testTwoAccountsKeepTheirOwnIdentityForTheSameRoomToken() {
+    let avatar = Data([137, 80, 78, 71])
+    store.remember(accountId: "a", roomToken: "shared", displayName: "On A", avatarPng: avatar)
     store.remember(accountId: "b", roomToken: "shared", displayName: "On B")
+    XCTAssertEqual(store.identity(accountId: "a", roomToken: "shared")?.avatar, avatar)
+    XCTAssertNil(store.identity(accountId: "b", roomToken: "shared")?.avatar)
     XCTAssertEqual(store.displayName(accountId: "a", roomToken: "shared"), "On A")
     XCTAssertEqual(store.displayName(accountId: "b", roomToken: "shared"), "On B")
   }

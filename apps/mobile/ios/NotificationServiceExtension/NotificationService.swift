@@ -115,7 +115,7 @@ final class NotificationService: UNNotificationServiceExtension {
     roomToken: String
   ) -> UNNotificationContent? {
     guard
-      let name = ConversationIdentityStore.production.displayName(
+      let identity = ConversationIdentityStore.production.identity(
         accountId: accountId,
         roomToken: roomToken
       )
@@ -128,7 +128,8 @@ final class NotificationService: UNNotificationServiceExtension {
         accountId: accountId,
         roomToken: roomToken
       ),
-      displayName: name
+      displayName: identity.name,
+      avatarPng: identity.avatar
     )
   }
 

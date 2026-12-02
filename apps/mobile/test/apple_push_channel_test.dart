@@ -28,17 +28,23 @@ void main() {
             return 2;
           });
 
-      final stored = await coordinator.recordConversationNames('account-a', {
-        'hqowhbbz': 'Tym NKS',
-        'anamaxxe': 'Vyvoj',
-      });
+      final png = Uint8List.fromList([1, 2, 3]);
+      final stored = await coordinator.recordConversationNames(
+        'account-a',
+        {'hqowhbbz': 'Tym NKS', 'anamaxxe': 'Vyvoj'},
+        avatarPngs: {'hqowhbbz': png},
+      );
 
       expect(stored, 2);
       expect(calls.single.method, 'recordConversationNames');
       final arguments = calls.single.arguments as Map<Object?, Object?>;
       expect(arguments['accountId'], 'account-a');
       expect(arguments['rooms'], <Object?>[
-        <String, String>{'token': 'hqowhbbz', 'name': 'Tym NKS'},
+        <String, Object>{
+          'token': 'hqowhbbz',
+          'name': 'Tym NKS',
+          'avatarPng': png,
+        },
         <String, String>{'token': 'anamaxxe', 'name': 'Vyvoj'},
       ]);
     });

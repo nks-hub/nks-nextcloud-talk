@@ -150,6 +150,26 @@ final class ConversationAvatarRepository {
     };
   }
 
+  Stream<Map<String, String>> watchCachedVersions(String accountId) {
+    final rows = _database.conversationAvatars;
+    final query = _database.selectOnly(rows)
+      ..addColumns([rows.cacheKey, rows.etag, rows.updatedAtMillis])
+      ..where(rows.accountId.equals(accountId));
+    return query.watch().map(
+      (items) => {
+        for (final item in items)
+          item.read(rows.cacheKey)!:
+              item.read(rows.etag) ??
+              item.read(rows.updatedAtMillis).toString(),
+      },
+    );
+  }
+
+  Future<ConversationAvatarImage?> cached(String accountId, String key) async {
+    final row = await _getCached(accountId, key);
+    return row == null ? null : _image(row);
+  }
+
   Future<StoredConversationAvatar?> _getCached(
     String accountId,
     String cacheKey,

@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
@@ -14,6 +16,7 @@ import android.util.JsonReader
 import android.util.JsonToken
 import com.nkshub.nextcloudtalk.R
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -701,6 +704,11 @@ internal object AndroidSystemNotifications {
                     app
                 },
             )
+            .apply {
+                if (app == DEFAULT_TALK_APP && payload.type == "chat") {
+                    cachedPortrait(context, accountId, payload.objectId)?.let { setLargeIcon(it) }
+                }
+            }
             .setContentText(subject)
             .setStyle(Notification.BigTextStyle().bigText(subject))
             .setCategory(Notification.CATEGORY_MESSAGE)
@@ -734,6 +742,18 @@ internal object AndroidSystemNotifications {
             },
         )
     }
+
+    internal fun cachedPortrait(context: Context, accountId: String, roomToken: String?): Bitmap? {
+        if (roomToken == null || !isValidRoomToken(roomToken)) return null
+        val file = File(context.cacheDir,
+            "notification-portraits/${portraitKey(accountId)}/${portraitKey(roomToken)}.png")
+        return if (file.length() in 1L..65536L) BitmapFactory.decodeFile(file.path) else null
+    }
+
+    private fun portraitKey(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private fun accountGroupKey(accountId: String): String {
         val digest = MessageDigest.getInstance("SHA-256")

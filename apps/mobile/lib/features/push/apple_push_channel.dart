@@ -159,8 +159,9 @@ final class ApplePushCoordinator {
   /// implemented - Android has its own notification path and answers nothing.
   Future<int?> recordConversationNames(
     String accountId,
-    Map<String, String> namesByToken,
-  ) async {
+    Map<String, String> namesByToken, {
+    Map<String, Uint8List> avatarPngs = const {},
+  }) async {
     if (accountId.isEmpty || namesByToken.isEmpty) {
       return 0;
     }
@@ -171,7 +172,11 @@ final class ApplePushCoordinator {
           'accountId': accountId,
           'rooms': [
             for (final entry in namesByToken.entries)
-              {'token': entry.key, 'name': entry.value},
+              {
+                'token': entry.key,
+                'name': entry.value,
+                'avatarPng': ?avatarPngs[entry.key],
+              },
           ],
         },
       );

@@ -151,6 +151,8 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
         self?.destroyDeviceKey(call.arguments, result)
       case "recordDeviceKeyAccount":
         self?.recordDeviceKeyAccount(call.arguments, result)
+      case "recordConversationNames":
+        ApplePushDelivery.recordConversationNames(call.arguments, result)
       case "showLocalNotification":
         self?.showLocalNotification(call.arguments, result)
       case "getLaunchNotificationOpen":
@@ -222,10 +224,23 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
     content.body = body
     content.sound = .default
     content.categoryIdentifier = Self.messageCategoryIdentifier
-    UNUserNotificationCenter.current().add(
-      UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
-    ) { error in
-      DispatchQueue.main.async { result(error == nil) }
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(identifier).png")
+    if let png = (args["avatarPng"] as? FlutterStandardTypedData)?.data,
+      png.count <= 64 * 1024, (try? png.write(to: file, options: .atomic)) != nil,
+      let attachment = try? UNNotificationAttachment(identifier: "avatar", url: file) {
+      content.attachments = [attachment]
+    }
+    let center = UNUserNotificationCenter.current()
+    center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil)) { error in
+      try? FileManager.default.removeItem(at: file)
+      if error != nil && !content.attachments.isEmpty {
+        content.attachments = []
+        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil)) {
+          retryError in DispatchQueue.main.async { result(retryError == nil) }
+        }
+      } else {
+        DispatchQueue.main.async { result(error == nil) }
+      }
     }
   }
 

@@ -62,10 +62,12 @@ void main() {
 
   Future<WindowsNotificationService> build({
     Future<List<Map<String, Object?>>?> Function(String, Future<void>)? fetch,
+    Future<Uint8List?> Function(String, String, String?)? loadAvatar,
     Duration listChangeInterval = const Duration(seconds: 10),
   }) async {
     final service = WindowsNotificationService(
       accounts: accounts,
+      loadAvatar: loadAvatar,
       channel: WindowsNotificationChannel(channel: channel),
       fetchNotifications: fetch ?? (id, _) async => responses[id],
       listChangeInterval: listChangeInterval,
@@ -88,6 +90,37 @@ void main() {
     expect(shown.single, containsPair('accountId', 'account-a'));
     expect(shown.single, containsPair('roomToken', 'roomtoken1'));
   });
+
+  test(
+    'uses the rich subject sender and still delivers if a portrait fails',
+    () async {
+      final senders = <String?>[];
+      final photo = Uint8List.fromList([1, 2, 3]);
+      final service = await build(
+        loadAvatar: (account, room, sender) async {
+          expect(account, 'account-a');
+          expect(room, 'roomtoken1');
+          senders.add(sender);
+          if (sender == null) throw StateError('unavailable');
+          return photo;
+        },
+      );
+      responses['account-a'] = [
+        notification(3, shouldNotify: false),
+        notification(2),
+        {
+          ...notification(1),
+          'subjectRichParameters': {
+            'user': {'type': 'user', 'id': 'participant'},
+          },
+        },
+      ];
+      await service.refresh('account-a');
+      expect(senders, ['participant', null]);
+      expect(shown.first['avatarPng'], photo);
+      expect(shown.last.containsKey('avatarPng'), isFalse);
+    },
+  );
 
   test(
     'unread messages without an eligible server notification stay silent',

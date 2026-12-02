@@ -30,19 +30,7 @@ final class ConversationAvatar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final radius = this.radius ?? context.listAvatarRadius;
-    final source = resolveConversationAvatar(
-      server: ServerBase.parse(account.serverUrl),
-      talkFeatures: _talkFeatures[account] ??= _decodeTalkFeatures(
-        account.talkFeaturesJson,
-      ),
-      roomToken: conversation.token,
-      roomType: conversation.roomType,
-      roomName: conversation.roomName,
-      objectType: conversation.objectType,
-      avatarVersion: conversation.avatarVersion,
-      dark: dark,
-      federated: _isFederatedConversation(conversation),
-    );
+    final source = conversationAvatarForRoom(account, conversation, dark: dark);
     return Semantics(
       image: true,
       label: conversation.displayName,
@@ -79,6 +67,26 @@ final class ConversationAvatar extends ConsumerWidget {
       ),
     );
   }
+}
+
+ConversationAvatarSource conversationAvatarForRoom(
+  StoredAccount account,
+  CachedConversation conversation, {
+  required bool dark,
+}) {
+  return resolveConversationAvatar(
+    server: ServerBase.parse(account.serverUrl),
+    talkFeatures: _talkFeatures[account] ??= _decodeTalkFeatures(
+      account.talkFeaturesJson,
+    ),
+    roomToken: conversation.token,
+    roomType: conversation.roomType,
+    roomName: conversation.roomName,
+    objectType: conversation.objectType,
+    avatarVersion: conversation.avatarVersion,
+    dark: dark,
+    federated: _isFederatedConversation(conversation),
+  );
 }
 
 final class _NetworkAvatar extends StatelessWidget {

@@ -60,6 +60,7 @@ final class WindowsNotificationChannel {
     required String title,
     required String body,
     int? messageId,
+    Uint8List? avatarPng,
   }) {
     return _channel.invokeMethod<bool>(
       // Picked from the channel, not the host: the Apple side answers
@@ -73,6 +74,7 @@ final class WindowsNotificationChannel {
         'title': title,
         'body': body,
         'messageId': ?messageId,
+        'avatarPng': ?avatarPng,
       },
     );
   }
@@ -167,11 +169,18 @@ final class WindowsNotificationService {
       Future<void> abortTrigger,
     )
     fetchNotifications,
+    this.loadAvatar,
     this.listChangeInterval = const Duration(seconds: 10),
   }) : _accounts = accounts,
        _channel = channel,
        _fetchNotifications = fetchNotifications;
 
+  final Future<Uint8List?> Function(
+    String accountId,
+    String roomToken,
+    String? senderId,
+  )?
+  loadAvatar;
   final AccountRepository _accounts;
   final WindowsNotificationChannel _channel;
   final Future<List<Map<String, Object?>>?> Function(
@@ -298,7 +307,25 @@ final class WindowsNotificationService {
           continue;
         }
         final messageId = parts.length > 1 ? int.tryParse(parts[1]) : null;
+        final parameters = notification['subjectRichParameters'];
+        final user = parameters is Map ? parameters['user'] : null;
+        final idFromSubject = user is Map && user['type'] == 'user'
+            ? user['id']
+            : null;
+        final senderId = idFromSubject is String && idFromSubject.isNotEmpty
+            ? idFromSubject
+            : null;
+        Uint8List? avatar;
+        try {
+          avatar = await loadAvatar
+              ?.call(accountId, roomToken, senderId)
+              .timeout(const Duration(milliseconds: 900));
+        } on Object {
+          // A photo is optional, including while the server is offline.
+        }
+        if (!identical(_watched[accountId], account)) return;
         await _channel.show(
+          avatarPng: avatar,
           accountId: accountId,
           roomToken: roomToken,
           title: title,

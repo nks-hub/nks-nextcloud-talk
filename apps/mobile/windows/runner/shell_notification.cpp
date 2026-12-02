@@ -4,6 +4,7 @@
 #include <propvarutil.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <shlwapi.h>
 #include <winrt/Windows.Data.Xml.Dom.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.Notifications.h>
@@ -12,6 +13,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <filesystem>
+#include <fstream>
+#include <chrono>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -190,12 +194,67 @@ bool EnsureNotificationShortcut() {
          SUCCEEDED(persist->Save(shortcut_path.c_str(), TRUE));
 }
 
+// Keep the local image available while its toast remains in Action Center.
+struct ToastPortrait {
+  std::filesystem::path file;
+  std::wstring uri;
+
+  ~ToastPortrait() {
+    std::error_code ignored;
+    std::filesystem::remove(file, ignored);
+  }
+
+  static std::unique_ptr<ToastPortrait> Create(
+      const std::wstring& id, const std::vector<uint8_t>* png) {
+    if (!png || png->empty() || png->size() > 65536) return nullptr;
+    PWSTR local = nullptr;
+    if (FAILED(::SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) {
+      return nullptr;
+    }
+    const auto directory = std::filesystem::path(local) / L"OwnTalk" / L"ToastAvatars";
+    ::CoTaskMemFree(local);
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    if (error) return nullptr;
+    // A force-quit skips the destructors that normally retire these files.
+    static bool pruned = false;
+    if (!pruned) {
+      pruned = true;
+      const auto expired = std::filesystem::file_time_type::clock::now() -
+                           std::chrono::hours(24);
+      for (std::filesystem::directory_iterator it(directory, error), end;
+           !error && it != end; it.increment(error)) {
+        const auto& entry = *it;
+        if (entry.path().extension() == L".png" &&
+            entry.last_write_time(error) < expired && !error) {
+          std::filesystem::remove(entry.path(), error);
+        }
+      }
+    }
+    auto portrait = std::make_unique<ToastPortrait>();
+    portrait->file = directory / (id + L".png");
+    std::ofstream out(portrait->file, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(png->data()),
+              static_cast<std::streamsize>(png->size()));
+    out.close();
+    if (!out) return nullptr;
+    std::vector<wchar_t> uri(32768);
+    DWORD length = static_cast<DWORD>(uri.size());
+    if (FAILED(::UrlCreateFromPathW(portrait->file.c_str(), uri.data(), &length, 0))) {
+      return nullptr;
+    }
+    portrait->uri = uri.data();
+    return portrait;
+  }
+};
+
 std::wstring ToastXml(const std::wstring& route_id,
                       const std::wstring& title,
-                      const std::wstring& body) {
+                      const std::wstring& body, const ToastPortrait* portrait) {
+  const std::wstring image = portrait ? L"<image placement=\"appLogoOverride\" hint-crop=\"circle\" src=\"" + EscapeXml(portrait->uri) + L"\"/>" : L"";
   const std::wstring route = EscapeXml(route_id);
   return L"<toast launch=\"open:" + route +
-         L"\"><visual><binding template=\"ToastGeneric\"><text>" +
+         L"\"><visual><binding template=\"ToastGeneric\">" + image + L"<text>" +
          EscapeXml(title) + L"</text><text>" + EscapeXml(body) +
          L"</text></binding></visual><actions>"
          L"<input id=\"replyText\" type=\"text\" "
@@ -258,7 +317,7 @@ class ShellNotification::Impl
 
   bool Show(const std::wstring& account_id, const std::wstring& room_token,
             const std::wstring& title, const std::wstring& body,
-            int64_t message_id) {
+            int64_t message_id, const std::vector<uint8_t>* avatar_png) {
     if (!IsValidText(account_id, kMaximumIdentifierLength) ||
         !IsValidText(room_token, kMaximumIdentifierLength) ||
         !IsValidText(title, kMaximumTitleLength) ||
@@ -283,7 +342,8 @@ class ShellNotification::Impl
         return false;
       }
       XmlDocument document;
-      document.LoadXml(ToastXml(route_id, title, body));
+      auto portrait = ToastPortrait::Create(route_id, avatar_png);
+      document.LoadXml(ToastXml(route_id, title, body, portrait.get()));
       ToastNotification notification(document);
       std::weak_ptr<Impl> weak = shared_from_this();
       const auto token = notification.Activated(
@@ -316,7 +376,7 @@ class ShellNotification::Impl
         routes_[route_id] =
             Route{Utf8From(account_id), Utf8From(room_token), message_id};
         route_order_.push_back(route_id);
-        toasts_.push_back({route_id, notification, token});
+        toasts_.push_back({route_id, notification, token, std::move(portrait)});
         while (route_order_.size() > kMaximumRoutes) {
           const std::wstring oldest = route_order_.front();
           RemoveRouteLocked(oldest);
@@ -348,6 +408,7 @@ class ShellNotification::Impl
     std::wstring route_id;
     ToastNotification notification;
     winrt::event_token activation_token;
+    std::unique_ptr<ToastPortrait> portrait;
   };
 
   void RemoveRouteLocked(const std::wstring& route_id) {
@@ -454,9 +515,12 @@ ShellNotification::ShellNotification(flutter::BinaryMessenger* messenger,
         message_id = *narrow > 0 ? *narrow : 0;
       }
     }
+    const auto image_entry = arguments->find(flutter::EncodableValue("avatarPng"));
+    const auto* avatar = image_entry == arguments->end() ? nullptr :
+        std::get_if<std::vector<uint8_t>>(&image_entry->second);
     result->Success(flutter::EncodableValue(impl_->Show(
         Utf16From(*account_id), Utf16From(*room_token), Utf16From(*title),
-        Utf16From(*body), message_id)));
+        Utf16From(*body), message_id, avatar)));
   });
 }
 

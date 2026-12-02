@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nextcloudtalk/app_providers.dart';
 import 'package:nextcloudtalk/data/app_database.dart';
 import 'package:nextcloudtalk/features/push/apple_push_channel.dart';
+
+import 'test_support.dart';
 
 /// Keeping the notification extension supplied with room names is cheap only
 /// if it is done when the names change. Each call writes them to the keychain,
@@ -76,13 +79,19 @@ void main() {
     ProviderContainer container,
     void Function(String, List<CachedConversation>) emit,
   })
-  harness({required List<StoredAccount> accounts}) {
+  harness({required List<StoredAccount> accounts, AppDatabase? database}) {
     final rooms = <String, StreamController<List<CachedConversation>>>{
       for (final account in accounts)
         account.id: StreamController<List<CachedConversation>>.broadcast(),
     };
     final container = ProviderContainer(
       overrides: [
+        if (database == null)
+          notificationAvatarVersionsProvider.overrideWith(
+            (_, _) => const Stream.empty(),
+          )
+        else
+          appDatabaseProvider.overrideWithValue(database),
         applePushCoordinatorProvider.overrideWithValue(
           ApplePushCoordinator(channel: channel),
         ),
@@ -102,11 +111,71 @@ void main() {
     );
   }
 
+  test(
+    'a cached portrait arriving after the room name updates the same identity',
+    () async {
+      final database = openTestDatabase();
+      addTearDown(database.close);
+      await database.into(database.accounts).insert(account('account-a'));
+      final probe = harness(
+        accounts: [account('account-a')],
+        database: database,
+      );
+      final gotName = Completer<void>();
+      final gotPhoto = Completer<Uint8List>();
+      final cleared = Completer<void>();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            final args = call.arguments as Map;
+            final record = (args['rooms'] as List).single as Map;
+            expect(args['accountId'], 'account-a');
+            expect(record['token'], 'direct');
+            final bytes = record['avatarPng'];
+            if (bytes is Uint8List && !gotPhoto.isCompleted) {
+              gotPhoto.complete(bytes);
+            } else if (!gotName.isCompleted) {
+              gotName.complete();
+            } else if (bytes == null &&
+                gotPhoto.isCompleted &&
+                !cleared.isCompleted) {
+              cleared.complete();
+            }
+            return 1;
+          });
+      await probe.container.read(accountsProvider.future);
+      probe.container.read(notificationRoomIdentityProvider);
+      probe.emit('account-a', [
+        room('direct', 'Peer').copyWith(roomType: 1, roomName: 'peer'),
+      ]);
+      await gotName.future.timeout(const Duration(seconds: 5));
+      await database
+          .into(database.conversationAvatars)
+          .insert(
+            ConversationAvatarsCompanion.insert(
+              accountId: 'account-a',
+              cacheKey: 'https://talk.example.com/index.php/avatar/peer/64',
+              contentType: 'image/svg+xml',
+              body: Uint8List.fromList(
+                utf8.encode(
+                  '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>',
+                ),
+              ),
+              expiresAtMillis: 0,
+              updatedAtMillis: 1,
+            ),
+          );
+      final bytes = await gotPhoto.future.timeout(const Duration(seconds: 5));
+      expect(bytes.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      await database.delete(database.conversationAvatars).go();
+      await cleared.future.timeout(const Duration(seconds: 5));
+    },
+  );
+
   test('the same names are not written to the keychain twice', () async {
     final probe = harness(accounts: [account('account-a')]);
     probe.container.read(accountsProvider);
     await probe.container.read(accountsProvider.future);
-    probe.container.read(appleConversationIdentityProvider);
+    probe.container.read(notificationRoomIdentityProvider);
 
     probe.emit('account-a', [room('one', 'Pimpula')]);
     await Future<void>.delayed(Duration.zero);
@@ -125,7 +194,7 @@ void main() {
   test('a renamed room is written, because it is a change', () async {
     final probe = harness(accounts: [account('account-a')]);
     await probe.container.read(accountsProvider.future);
-    probe.container.read(appleConversationIdentityProvider);
+    probe.container.read(notificationRoomIdentityProvider);
 
     probe.emit('account-a', [room('one', 'Pimpula')]);
     await Future<void>.delayed(Duration.zero);
@@ -141,7 +210,7 @@ void main() {
   test('a room that disappears is removed from the keychain', () async {
     final probe = harness(accounts: [account('account-a')]);
     await probe.container.read(accountsProvider.future);
-    probe.container.read(appleConversationIdentityProvider);
+    probe.container.read(notificationRoomIdentityProvider);
 
     probe.emit('account-a', [room('one', 'Pimpula'), room('two', 'Vývoj')]);
     await Future<void>.delayed(Duration.zero);
@@ -159,7 +228,7 @@ void main() {
       accounts: [account('account-a'), account('account-b')],
     );
     await probe.container.read(accountsProvider.future);
-    probe.container.read(appleConversationIdentityProvider);
+    probe.container.read(notificationRoomIdentityProvider);
 
     probe.emit('account-a', [room('shared', 'On A', accountId: 'account-a')]);
     probe.emit('account-b', [room('shared', 'On B', accountId: 'account-b')]);
@@ -195,7 +264,7 @@ void main() {
           });
       final probe = harness(accounts: [account('account-a')]);
       await probe.container.read(accountsProvider.future);
-      probe.container.read(appleConversationIdentityProvider);
+      probe.container.read(notificationRoomIdentityProvider);
 
       probe.emit('account-a', [room('one', 'Pimpula')]);
       await Future<void>.delayed(Duration.zero);
@@ -218,7 +287,7 @@ void main() {
         });
     final probe = harness(accounts: [account('account-a')]);
     await probe.container.read(accountsProvider.future);
-    probe.container.read(appleConversationIdentityProvider);
+    probe.container.read(notificationRoomIdentityProvider);
 
     final rooms = [room('one', 'Pimpula'), room('two', 'Vývoj')];
     probe.emit('account-a', rooms);
@@ -243,7 +312,7 @@ void main() {
           });
       final probe = harness(accounts: [account('account-a')]);
       await probe.container.read(accountsProvider.future);
-      probe.container.read(appleConversationIdentityProvider);
+      probe.container.read(notificationRoomIdentityProvider);
 
       probe.emit('account-a', [room('one', 'Pimpula'), room('two', 'Vývoj')]);
       await Future<void>.delayed(Duration.zero);
@@ -280,7 +349,7 @@ void main() {
         });
     final probe = harness(accounts: [account('account-a')]);
     await probe.container.read(accountsProvider.future);
-    probe.container.read(appleConversationIdentityProvider);
+    probe.container.read(notificationRoomIdentityProvider);
 
     probe.emit('account-a', [room('one', 'Original')]);
     await firstStarted.future;
