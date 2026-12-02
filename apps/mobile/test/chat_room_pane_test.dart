@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart' hide isNull;
 import 'package:flutter/foundation.dart'
-    show debugDefaultTargetPlatformOverride;
+    show debugDefaultTargetPlatformOverride, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,7 +32,6 @@ import 'package:nextcloudtalk/features/chat/media/authenticated_image_gallery.da
 import 'package:nextcloudtalk/features/chat/media/chat_attachment_exporter.dart';
 import 'package:nextcloudtalk/features/chat/media/chat_attachment_opener.dart';
 import 'package:nextcloudtalk/features/chat/media/chat_image_exporter.dart';
-import 'package:nextcloudtalk/features/chat/media/image_clipboard.dart';
 import 'package:nextcloudtalk/features/chat/chat_room_pane.dart';
 import 'package:nextcloudtalk/features/owntalk_extensions/owntalk_room_extras.dart';
 import 'package:nextcloudtalk/features/owntalk_extensions/owntalk_settings_store.dart';

@@ -72,7 +72,9 @@ void _registerChatAttachmentRenderingTests() {
       expect(find.byType(PopupMenuDivider), findsNothing);
       expect(
         find.byKey(const Key('message-action-copy-image')),
-        findsOneWidget,
+        defaultTargetPlatform == TargetPlatform.fuchsia
+            ? findsNothing
+            : findsOneWidget,
       );
       expect(find.byKey(const Key('message-action-save-image')), findsNothing);
       expect(find.byKey(const Key('message-action-open-image')), findsNothing);
@@ -112,9 +114,6 @@ void _registerChatAttachmentRenderingTests() {
           find.byKey(const Key('chat-image-loading-100-0')).evaluate().isEmpty,
     );
     Finder action(String name) => find.byKey(Key('message-action-$name'));
-    // Linux has no image clipboard: neither the picture nor the message
-    // offers a copy there.
-    final copies = imageClipboardSupported;
     void dropSnackBar() =>
         ScaffoldMessenger.of(tester.element(image)).removeCurrentSnackBar();
 
@@ -122,7 +121,7 @@ void _registerChatAttachmentRenderingTests() {
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.byType(PopupMenuDivider), findsOneWidget);
     final order = [
-      if (copies) 'copy-image',
+      'copy-image',
       'save-image',
       'open-image',
       'open-file',
@@ -140,18 +139,13 @@ void _registerChatAttachmentRenderingTests() {
       );
     }
 
-    if (copies) {
-      await tester.tap(action('copy-image'));
-      await _pumpUntil(tester, () => fakes.clipboard.copied.isNotEmpty);
-      expect(fakes.requested.single.path, endsWith('/Talk/image.png'));
-      expect(fakes.clipboard.copied.single, preview.body);
-      await tester.pumpAndSettle();
-      expect(find.text('Image copied to clipboard.'), findsOneWidget);
-      dropSnackBar();
-    } else {
-      expect(action('copy-image'), findsNothing);
-      await tester.tapAt(Offset.zero);
-    }
+    await tester.tap(action('copy-image'));
+    await _pumpUntil(tester, () => fakes.clipboard.copied.isNotEmpty);
+    expect(fakes.requested.single.path, endsWith('/Talk/image.png'));
+    expect(fakes.clipboard.copied.single, preview.body);
+    await tester.pumpAndSettle();
+    expect(find.text('Image copied to clipboard.'), findsOneWidget);
+    dropSnackBar();
     await tester.pumpAndSettle();
 
     await _rightClick(tester, tester.getCenter(image));
@@ -190,7 +184,7 @@ void _registerChatAttachmentRenderingTests() {
     expect(find.byType(PopupMenuDivider), findsNothing);
     expect(action('save-image'), findsNothing);
     expect(action('open-image'), findsNothing);
-    expect(action('copy-image'), copies ? findsOneWidget : findsNothing);
+    expect(action('copy-image'), findsOneWidget);
     expect(
       tester.getTopLeft(action('reply')).dy,
       lessThan(tester.getTopLeft(action('forward')).dy),
