@@ -273,7 +273,10 @@ void main() {
       reason: 'nothing of the clip was read, so there is no preview',
     );
     expect(
-      find.descendant(of: card, matching: find.byIcon(Icons.image_outlined)),
+      find.descendant(
+        of: card,
+        matching: find.byIcon(Icons.content_paste_rounded),
+      ),
       findsOneWidget,
     );
     expect(
@@ -343,7 +346,7 @@ void main() {
       final source = _CountedSource();
       await Clipboard.setData(const ClipboardData(text: 'before'));
       await pumpComposer(tester, source);
-      await waitFor(tester, 'field focused', () => focus.hasFocus);
+      expect(focus.hasFocus, isFalse);
       expect(tiles(), 0);
 
       await Pasteboard.writeImage(
@@ -462,6 +465,7 @@ void main() {
 
       final source = _CountedSource();
       await pumpComposer(tester, source);
+      await tester.tap(find.byKey(_field));
       await waitFor(tester, 'field focused', () => focus.hasFocus);
       // The keyboard is on its way up.
       await tester.pump(const Duration(milliseconds: 1500));
