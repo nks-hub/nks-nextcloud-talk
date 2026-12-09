@@ -108,7 +108,6 @@ If the app ever gets its own encryption (E2EE calls, say), this claim stops bein
 
 ## Remaining
 
-- macOS distribution: either the Mac App Store, or a Developer ID Application with notarization through `notarytool` and stapling.
 - `macos/Runner/Release.entitlements` only has `files.user-selected.read-only`; saving attachments will need read-write.
 - PushKit, CallKit and ReplayKit for full call parity remain a separate open slice.
 
@@ -143,3 +142,13 @@ The script refuses to publish while any platform file or its checksum line is mi
 Veřejný klíč `SUPublicEDKey` v `Info.plist` patří do Gitu. Soukromý klíč je v Klíčence sestavovacího Macu pod účtem `com.nkshub.nextcloudtalk`; do Gitu nepatří.
 Při přesunu sestavování přeneste existující klíč zabezpečeně pomocí `generate_keys -x` a `generate_keys -f`. Negenerujte náhradní klíč bez postupu pro jeho výměnu.
 Buildy 81 a 82 mají nefunkční původní instalátor. První verzi s opravou je nutné nainstalovat ručně.
+
+## Mac App Store build
+
+The store build is a separate package of the same tag. In a throwaway checkout on the build Mac, from `apps/mobile`:
+
+```sh
+bash tool/release_mac_app_store.sh <telemetry.env> <build.env> <AuthKey.p8> <key-id> <issuer> <team-id> [--no-upload]
+```
+
+`MAC_APP_STORE=1` makes the Podfile skip Sparkle, and `--dart-define=MAC_APP_STORE=true` turns off the GitHub update check, because the store updates the app. The script removes Sparkle's temporary sandbox exception and the `SU*` keys in place, exports with `method=app-store-connect` and manual signing, checks the package (no Sparkle, Apple Distribution signature, sandbox, no temporary exception) and uploads it with `altool`. It needs the Apple Distribution and Mac Installer Distribution identities in the login keychain and the newest installed `MAC_APP_STORE` profiles for the app and the notification extension.
