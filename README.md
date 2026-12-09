@@ -83,6 +83,10 @@ The screenshots show [OwnTalk 1.3.4 (136)](https://github.com/nks-hub/nks-nextcl
 
 Android and iOS use Nextcloud push v2 through [nks-talk-notify](https://github.com/nks-hub/nks-talk-notify), which delivers through FCM and APNs. The gateway README explains how an administrator registers a server. Android also supports Web Push through UnifiedPush on Nextcloud 34 or later. Open **Settings → Push notifications** to choose it. While OwnTalk is running, it can also listen to Nextcloud Client Push (`notify_push`). See the [notification architecture](docs/architecture/notifications.md) for the platform details.
 
+## Related projects
+
+[OwnNotes](https://github.com/nks-hub/ownnotes) is our client for Nextcloud Notes. It keeps notes available offline and syncs them with the Notes app on your server.
+
 ## Development
 
 The [Flutter app](apps/mobile) uses the [talk_protocol Dart package](packages/talk_protocol) for the Nextcloud Talk API. CI uses Flutter 3.44.4 and Dart 3.12. Windows and Linux builds also need a JDK with `JAVA_HOME` set because a native dependency uses JNI. CI uses JDK 17. On Debian-based Linux distributions, install `libgstreamer1.0-dev`, `libgstreamer-plugins-base1.0-dev`, `libcurl4-openssl-dev` and `default-jdk-headless` alongside the Flutter build dependencies. If CMake still uses an old install path after a failed Linux build, run `flutter clean` before rebuilding.
@@ -137,6 +141,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and run `python tool/public_repo_gate.py
 
 - 📧 **Email:** [dev@nks-hub.cz](mailto:dev@nks-hub.cz)
 - 🐛 **Bug reports:** [GitHub Issues](https://github.com/nks-hub/nks-nextcloud-talk/issues)
+- ⭐ **Stars:** if you use OwnTalk, a star on GitHub helps other people find it.
 
 ## License
 
