@@ -1,3 +1,5 @@
+// Absent from the Mac App Store build, which the store updates.
+#if canImport(Sparkle)
 import Cocoa
 import FlutterMacOS
 import Sparkle
@@ -86,3 +88,4 @@ private final class DesktopUpdateUserDriver: SPUStandardUserDriver {
     reply(.install)
   }
 }
+#endif

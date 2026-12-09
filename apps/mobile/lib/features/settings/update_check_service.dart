@@ -37,6 +37,10 @@ RegExp? installerAssetPattern([TargetPlatform? platform]) {
   };
 }
 
+/// Set by `--dart-define=MAC_APP_STORE=true` for the Mac App Store build,
+/// which the store updates and which ships without Sparkle.
+const macAppStoreBuild = bool.fromEnvironment('MAC_APP_STORE');
+
 /// Whether this platform may check for a build at all.
 ///
 /// Desktop only, and not as a preference: a build installed from Google Play
@@ -47,9 +51,8 @@ bool get isDesktopUpdateCheckPlatform {
     return false;
   }
   return switch (defaultTargetPlatform) {
-    TargetPlatform.windows ||
-    TargetPlatform.macOS ||
-    TargetPlatform.linux => true,
+    TargetPlatform.windows || TargetPlatform.linux => true,
+    TargetPlatform.macOS => !macAppStoreBuild,
     _ => false,
   };
 }

@@ -13,7 +13,9 @@ private let windowFrameAutosaveName = "NKSTalkMainWindow"
 class MainFlutterWindow: NSWindow {
   private var deepLinkChannel: FlutterMethodChannel?
   private var desktopAutostartChannel: FlutterMethodChannel?
+  #if canImport(Sparkle)
   private var desktopUpdater: DesktopUpdater?
+  #endif
   private var clipboardImageChannel: ClipboardImageChannel?
   private var stickerSubjectChannel: StickerSubjectChannel?
 
@@ -50,7 +52,9 @@ class MainFlutterWindow: NSWindow {
     }
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    #if canImport(Sparkle)
     desktopUpdater = DesktopUpdater(messenger: flutterViewController.engine.binaryMessenger)
+    #endif
     stickerSubjectChannel = StickerSubjectChannel(messenger: flutterViewController.engine.binaryMessenger)
     clipboardImageChannel = ClipboardImageChannel(
       messenger: flutterViewController.engine.binaryMessenger
