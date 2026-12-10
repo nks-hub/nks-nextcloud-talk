@@ -80,6 +80,8 @@ void main() {
     expect(captures('network'), isFalse);
     expect(captures('dav-quota-exceeded'), isFalse);
     expect(captures('dav-payload-too-large'), isFalse);
+    expect(captures('transport-replay-safe'), isFalse);
+    expect(captures('transport-before-send'), isFalse);
     expect(captures('dav-weird'), isTrue);
     expect(captures(null), isTrue);
   });

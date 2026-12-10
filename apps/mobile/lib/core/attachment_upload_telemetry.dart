@@ -160,6 +160,8 @@ const _expectedDurableFailures = <String>{
   'dav-permission-denied',
   'dav-rejected',
   'dav-payload-too-large',
+  'transport-before-send',
+  'transport-replay-safe',
 };
 
 typedef ReportAttachmentUploadDiagnostic =
