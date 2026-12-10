@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HandshakeException;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -29,6 +30,28 @@ void main() {
     expect(observed.url, server.statusUri);
     expect(observed.followRedirects, isFalse);
     expect(observed.maxRedirects, 0);
+  });
+
+  test('reports a dropped TLS handshake as a network failure', () async {
+    final api = HttpNextcloudApi(
+      client: MockClient(
+        (_) => throw const HandshakeException(
+          'Connection terminated during handshake',
+        ),
+      ),
+    );
+    addTearDown(api.close);
+
+    await expectLater(
+      api.getServerStatus(server),
+      throwsA(
+        isA<NextcloudApiException>().having(
+          (error) => error.code,
+          'code',
+          NextcloudApiError.network,
+        ),
+      ),
+    );
   });
 
   test('rejects redirects instead of following a new origin', () async {

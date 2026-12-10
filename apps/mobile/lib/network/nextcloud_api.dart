@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Cookie, HttpException, IOException, OSError, Platform;
+import 'dart:io'
+    show Cookie, HttpException, IOException, OSError, Platform, TlsException;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';

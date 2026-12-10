@@ -479,6 +479,11 @@ abstract class _HttpNextcloudApiBase {
     } on OSError {
       // Native connection setup can fail before IOClient wraps the socket error.
       throw const NextcloudApiException(NextcloudApiError.network);
+    } on TlsException {
+      // IOClient wraps only socket and HTTP errors, so a dropped or refused TLS
+      // handshake would otherwise reach callers as a raw exception and, from the
+      // fire-and-forget ones, the zone as a fatal crash.
+      throw const NextcloudApiException(NextcloudApiError.network);
     }
   }
 
