@@ -143,13 +143,15 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and run `python tool/public_repo_gate.py
 - 🐛 **Bug reports:** [GitHub Issues](https://github.com/nks-hub/nks-nextcloud-talk/issues)
 - ⭐ **Stars:** if you use OwnTalk, a star on GitHub helps other people find it.
 
-[![GitHub stars](https://img.shields.io/github/stars/nks-hub/nks-nextcloud-talk?style=social)](https://github.com/nks-hub/nks-nextcloud-talk/stargazers)
-
 ## License
 
 GPL-3.0-or-later — see [LICENSE](LICENSE) for details.
 
 Czech emoji names come from Unicode CLDR and use the [Unicode license](https://www.unicode.org/license.txt). The Apollo 8 photograph is credited above.
+
+## Star history
+
+[![Star History Chart](https://api.star-history.com/svg?repos=nks-hub/nks-nextcloud-talk&type=Date)](https://www.star-history.com/#nks-hub/nks-nextcloud-talk&Date)
 
 ---
 
