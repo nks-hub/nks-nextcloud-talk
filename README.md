@@ -151,7 +151,7 @@ Czech emoji names come from Unicode CLDR and use the [Unicode license](https://w
 
 ## Star history
 
-[![Star History Chart](https://api.star-history.com/svg?repos=nks-hub/nks-nextcloud-talk&type=Date)](https://www.star-history.com/#nks-hub/nks-nextcloud-talk&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=nks-hub/nks-nextcloud-talk&type=Date)](https://www.star-history.com/?repos=nks-hub%2Fnks-nextcloud-talk&type=date)
 
 ---
 
