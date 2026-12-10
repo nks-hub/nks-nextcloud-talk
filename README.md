@@ -143,6 +143,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and run `python tool/public_repo_gate.py
 - 🐛 **Bug reports:** [GitHub Issues](https://github.com/nks-hub/nks-nextcloud-talk/issues)
 - ⭐ **Stars:** if you use OwnTalk, a star on GitHub helps other people find it.
 
+[![GitHub stars](https://img.shields.io/github/stars/nks-hub/nks-nextcloud-talk?style=social)](https://github.com/nks-hub/nks-nextcloud-talk/stargazers)
+
 ## License
 
 GPL-3.0-or-later — see [LICENSE](LICENSE) for details.
