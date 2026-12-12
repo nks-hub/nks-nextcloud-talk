@@ -8,6 +8,13 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## 1.3.5 (137) — 12 December 2026
+
+- On Talk 25, channel members can open conversation details without an error about the participant list. Moderators can still see the list.
+- Conversation details hide actions that Talk blocks for preserved or classified conversations, including changes to guest access and visibility.
+- You can retry a call in the same chat after a failed reconnection. A change to the system clock no longer leaves the next connection attempt waiting indefinitely.
+- If a secure connection fails during an upload, OwnTalk treats it as a network error and can retry the transfer.
+
 ## 1.3.4 (136) — 2 December 2026
 
 - When sharing or forwarding, preview the content, search for a conversation by name and confirm the recipient before sending.
