@@ -236,6 +236,16 @@ Object? readFixtureJson(String relativePath) {
   return jsonDecode(File('../../contracts/$relativePath').readAsStringSync());
 }
 
+Future<void> swipeGalleryLeft(WidgetTester tester) {
+  final pages = tester.getRect(find.byKey(const Key('chat-gallery-pages')));
+  // Keep the entire swipe on screen and send intermediate touch positions.
+  return tester.timedDragFrom(
+    pages.center + Offset(pages.width * 0.375, 0),
+    Offset(-pages.width * 0.75, 0),
+    const Duration(milliseconds: 500),
+  );
+}
+
 /// Pumps until [condition] holds, giving up on a real-time deadline.
 ///
 /// A fixed number of five-millisecond waits is a budget of about one second,

@@ -436,11 +436,12 @@ void _registerStickerPlacementTests() {
           await tester.pump(
             kLongPressTimeout + const Duration(milliseconds: 20),
           );
-          await drag.moveTo(
-            tester.getCenter(find.byKey(const Key('sticker-drop-109'))),
-          );
+          final target = find.byKey(const Key('sticker-drop-109'));
+          await drag.moveTo(tester.getCenter(target));
           await tester.pump();
           expect(harness.attachmentUploadStarted, isEmpty);
+          // The drawer can move the bubble between hovering and dropping.
+          await drag.moveTo(tester.getCenter(target));
           await drag.up();
         }
         final confirm = find.byKey(const Key('confirm-sticker-placement'));

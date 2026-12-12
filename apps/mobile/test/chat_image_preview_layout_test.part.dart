@@ -297,11 +297,13 @@ void _registerChatImagePreviewLayoutTests() {
     await _showImageContent(
       tester,
       _layoutImageWire(88, width: 100, height: 800),
-      image: Future<ChatMediaImage?>.error(
-        const ChatMediaRepositoryException(
-          ChatMediaRepositoryError.unavailable,
-        ),
-      )..ignore(),
+      overrides: [
+        chatMediaProvider.overrideWith((ref, key) async {
+          throw const ChatMediaRepositoryException(
+            ChatMediaRepositoryError.unavailable,
+          );
+        }),
+      ],
       maxWidth: 72,
     );
     await _pumpUntil(

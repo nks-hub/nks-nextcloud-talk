@@ -194,10 +194,7 @@ void _registerOpenedViewerMenuTests() {
       final viewer = find.byKey(const Key('authenticated-image-fullscreen'));
       await _pumpUntil(tester, () => viewer.evaluate().isNotEmpty);
       await tester.pumpAndSettle();
-      await tester.drag(
-        find.byKey(const Key('chat-gallery-pages')),
-        const Offset(-600, 0),
-      );
+      await swipeGalleryLeft(tester);
       await tester.pumpAndSettle();
       expect(find.text('3 / 4'), findsOneWidget);
       await _pumpUntil(tester, () => viewer.evaluate().isNotEmpty);

@@ -56,10 +56,7 @@ void main({bool galleryOnly = false}) {
     );
     await _pumpRouteAndFuture(tester);
     expect(find.text('2 / 4'), findsOneWidget);
-    await tester.drag(
-      find.byKey(const Key('chat-gallery-pages')),
-      const Offset(-600, 0),
-    );
+    await swipeGalleryLeft(tester);
     await _pumpRouteAndFuture(tester);
     expect(find.text('3 / 4'), findsOneWidget);
     await _pumpRouteAndFuture(tester);
@@ -81,10 +78,7 @@ void main({bool galleryOnly = false}) {
       find.byKey(const Key('authenticated-image-zoom-in')).hitTestable(),
     );
     await tester.pump();
-    await tester.drag(
-      find.byKey(const Key('chat-gallery-pages')),
-      const Offset(-600, 0),
-    );
+    await swipeGalleryLeft(tester);
     await tester.pumpAndSettle();
     expect(find.text('3 / 4'), findsOneWidget);
     await tester.tap(find.byKey(const Key('chat-gallery-next')));
@@ -158,10 +152,7 @@ void main({bool galleryOnly = false}) {
     await tester.pumpAndSettle();
     expect(openedFiles, [1]);
 
-    await tester.drag(
-      find.byKey(const Key('chat-gallery-pages')),
-      const Offset(-600, 0),
-    );
+    await swipeGalleryLeft(tester);
     await tester.pumpAndSettle();
     await _pumpRouteAndFuture(tester);
     expect(find.text('3 / 4'), findsOneWidget);
