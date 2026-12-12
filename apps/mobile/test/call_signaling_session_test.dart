@@ -125,6 +125,7 @@ void main() {
         if (outcome.failure != null) {
           expect(refreshedId, '0');
           expect(outcome.failure, CallSignalingFailure.roomRefresh);
+          expect(session.isActive, isFalse);
           expect(sockets.sockets, isEmpty);
         } else {
           final socket = await sockets.waitForSocket(0);
@@ -337,7 +338,12 @@ void main() {
         (update) => update.phase == SignalingAccountPhase.reconnectWaiting,
       );
       final reconnect = await scheduler.waitForActiveTask();
+      // The timer fires just before the wall-clock deadline.
+      clock.micros--;
       reconnect.run();
+      final remaining = await scheduler.waitForActiveTask();
+      expect(remaining.delay, const Duration(microseconds: 1));
+      remaining.run();
       final secondSocket = await sockets.waitForSocket(1);
       await _waitFor(
         session,

@@ -386,6 +386,13 @@ extension _CallSignalingLaneTransport on _CallSignalingLane {
     if (_disposed || _failed || !identical(_state.pendingDeadline, deadline)) {
       return;
     }
+    // The timer can fire before the wall-clock deadline after a clock change.
+    // The runtime would reject it and leave no timer to retry the connection.
+    if (nowMicros() < deadline.deadlineMicros) {
+      _scheduledDeadline = null;
+      _syncDeadline();
+      return;
+    }
     switch (deadline.kind) {
       case SignalingDeadlineKind.welcome:
         final result = handleHpbWelcomeTimeout(
@@ -413,21 +420,26 @@ extension _CallSignalingLaneTransport on _CallSignalingLane {
     }
     _roomRefreshInFlight = true;
     final previousSession = authority.nextcloudSessionId;
+    bool stillCurrent() =>
+        !_disposed &&
+        !_failed &&
+        _state.phase == SignalingAccountPhase.roomSessionRefreshRequired &&
+        _state.connectionEpoch == effect.context.connectionEpoch &&
+        _state.roomEpoch == effect.context.roomEpoch;
+
+    final request = Future<ConversationSessionId?>.sync(
+      () => refreshConversationSession(key.accountId, key.roomToken),
+    );
     unawaited(
-      refreshConversationSession(key.accountId, key.roomToken)
+      request
           .then((session) {
             return _enqueue(() async {
               _roomRefreshInFlight = false;
-              if (_disposed ||
-                  _failed ||
-                  _state.phase !=
-                      SignalingAccountPhase.roomSessionRefreshRequired ||
-                  _state.connectionEpoch != effect.context.connectionEpoch ||
-                  _state.roomEpoch != effect.context.roomEpoch ||
-                  session == null ||
+              if (!stillCurrent()) return;
+              if (session == null ||
                   session.value == '0' ||
                   session == previousSession) {
-                _publishFailure(CallSignalingFailure.roomRefresh);
+                await _fail(CallSignalingFailure.roomRefresh);
                 return;
               }
               authority = SignalingAuthority(
@@ -445,7 +457,7 @@ extension _CallSignalingLaneTransport on _CallSignalingLane {
                 authority: authority,
               );
               if (!refreshed.canCommit) {
-                _publishFailure(CallSignalingFailure.roomRefresh);
+                await _fail(CallSignalingFailure.roomRefresh);
                 return;
               }
               if (!await _commit(refreshed)) {
@@ -457,7 +469,9 @@ extension _CallSignalingLaneTransport on _CallSignalingLane {
           .catchError((Object _, StackTrace _) {
             return _enqueue(() async {
               _roomRefreshInFlight = false;
-              _publishFailure(CallSignalingFailure.roomRefresh);
+              if (stillCurrent()) {
+                await _fail(CallSignalingFailure.roomRefresh);
+              }
             });
           }),
     );

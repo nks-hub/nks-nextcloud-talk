@@ -5,6 +5,62 @@ void _registerCallSignalingDisposalTests({
   required CallSessionRepository Function() sessions,
   required MemoryCredentialVault Function() credentials,
 }) {
+  for (final releaseFirst in [false, true]) {
+    test(
+      releaseFirst
+          ? 'late room refresh failure leaves the released session untouched'
+          : 'a failed room refresh lets a new call replace a held chat session',
+      () async {
+        await _insertAccount(accounts(), credentials(), accountId: 'account-a');
+        final refresh = Completer<ConversationSessionId?>();
+        final api = HttpNextcloudApi(client: _RefreshSettingsClient());
+        final coordinator = CallSignalingCoordinator(
+          accounts: accounts(),
+          sessions: sessions(),
+          credentials: credentials(),
+          api: api,
+          socketConnector: _FakeSocketConnector(),
+          refreshConversationSession: (_, _) => refresh.future,
+        );
+        addTearDown(() async {
+          await coordinator.dispose();
+          api.close();
+        });
+        Future<CallSignalingSession> start() => coordinator.start(
+          accountId: 'account-a',
+          roomToken: 'rooma123',
+          nextcloudSessionId: 'session-original',
+        );
+
+        final original = await start();
+        await _waitFor(
+          original,
+          (u) => u.phase == SignalingAccountPhase.roomSessionRefreshRequired,
+        );
+        if (releaseFirst) await original.release();
+        final before = original.current;
+        refresh.completeError(StateError('room refresh failed'));
+        if (releaseFirst) {
+          await Future<void>.delayed(Duration.zero);
+          expect(original.current, same(before));
+        } else {
+          await _waitFor(
+            original,
+            (u) => u.failure == CallSignalingFailure.roomRefresh,
+          );
+          expect(original.isActive, isFalse);
+        }
+        final replacement = await start();
+        expect(replacement, isNot(same(original)));
+        if (!releaseFirst) await original.release();
+        await _waitFor(
+          replacement,
+          (u) => u.phase == SignalingAccountPhase.hpbAwaitingWelcome,
+        );
+      },
+    );
+  }
+
   for (final failFirstBatch in [false, true]) {
     test(
       failFirstBatch
