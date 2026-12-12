@@ -31,6 +31,7 @@ import 'guest_link_sharer.dart';
 import 'participants_service.dart';
 import 'room_settings_service.dart';
 
+part 'room_details_access.part.dart';
 part 'room_details_actions.part.dart';
 part 'room_details_background.part.dart';
 part 'room_details_bots.part.dart';
@@ -90,7 +91,6 @@ const String _unbindConversationCapability = 'unbind-conversation';
 const String _conversationPermissionsCapability = 'conversation-permissions';
 const String _publishingPermissionsCapability = 'publishing-permissions';
 const String _mentionPermissionsCapability = 'mention-permissions';
-const int _classifiedRoomAttribute = 4;
 
 /// Talk's actor type for an attendee invited by e-mail address. Only these
 /// have an invitation that can be resent.
@@ -615,84 +615,89 @@ final class _RoomDetailsScreenState extends ConsumerState<RoomDetailsScreen>
               ),
               onTap: _busy ? null : _confirmDelete,
             ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SectionHeaderText(
-                    strings.roomDetailsParticipantsHeader,
+          if (_canViewParticipants) ...[
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SectionHeaderText(
+                      strings.roomDetailsParticipantsHeader,
+                    ),
                   ),
-                ),
-                // Adding someone was missing entirely until 5 September 2026:
-                // the list could be read and its attendees moderated, but
-                // nobody could be let in.
-                if (_canAddParticipants)
-                  TextButton.icon(
-                    key: const Key('room-details-add-participant'),
-                    onPressed: _busy ? null : _addParticipant,
-                    icon: const Icon(Icons.person_add_alt_1_rounded),
-                    label: Text(strings.roomDetailsAddParticipant),
-                  ),
-              ],
+                  // Adding someone was missing entirely until 5 September 2026:
+                  // the list could be read and its attendees moderated, but
+                  // nobody could be let in.
+                  if (_canAddParticipants)
+                    TextButton.icon(
+                      key: const Key('room-details-add-participant'),
+                      onPressed: _busy ? null : _addParticipant,
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                      label: Text(strings.roomDetailsAddParticipant),
+                    ),
+                ],
+              ),
             ),
-          ),
-          FutureBuilder<List<Participant>>(
-            key: const Key('room-details-participants'),
-            future: _participants,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              if (snapshot.hasError) {
-                return _ParticipantsError(onRetry: _retry);
-              }
-              final participants = snapshot.data ?? const <Participant>[];
-              if (participants.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(strings.roomDetailsParticipantsEmpty),
-                );
-              }
-              final showResend = _canResendEmailInvitations(participants);
-              final participantOffset = showResend ? 1 : 0;
-              return ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * 0.6,
-                ),
-                child: ListView.builder(
-                  key: const Key('room-details-participant-list'),
-                  primary: false,
-                  shrinkWrap: true,
-                  itemCount: participants.length + participantOffset,
-                  itemBuilder: (context, index) {
-                    if (showResend && index == 0) {
-                      return ListTile(
-                        key: const Key('room-details-resend-invitations'),
-                        leading: const Icon(Icons.forward_to_inbox_outlined),
-                        title: Text(strings.roomDetailsResendInvitationsAction),
-                        onTap: _busy ? null : _resendAllEmailInvitations,
+            FutureBuilder<List<Participant>>(
+              key: const Key('room-details-participants'),
+              future: _participants,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return _ParticipantsError(onRetry: _retry);
+                }
+                final participants = snapshot.data ?? const <Participant>[];
+                if (participants.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(strings.roomDetailsParticipantsEmpty),
+                  );
+                }
+                final showResend = _canResendEmailInvitations(participants);
+                final participantOffset = showResend ? 1 : 0;
+                return ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+                  ),
+                  child: ListView.builder(
+                    key: const Key('room-details-participant-list'),
+                    primary: false,
+                    shrinkWrap: true,
+                    itemCount: participants.length + participantOffset,
+                    itemBuilder: (context, index) {
+                      if (showResend && index == 0) {
+                        return ListTile(
+                          key: const Key('room-details-resend-invitations'),
+                          leading: const Icon(Icons.forward_to_inbox_outlined),
+                          title: Text(
+                            strings.roomDetailsResendInvitationsAction,
+                          ),
+                          onTap: _busy ? null : _resendAllEmailInvitations,
+                        );
+                      }
+                      final participant =
+                          participants[index - participantOffset];
+                      return _ParticipantTile(
+                        account: widget.account,
+                        participant: participant,
+                        actions: _availableActions(participant),
+                        onAction: _busy
+                            ? null
+                            : (action) =>
+                                  _runParticipantAction(participant, action),
                       );
-                    }
-                    final participant = participants[index - participantOffset];
-                    return _ParticipantTile(
-                      account: widget.account,
-                      participant: participant,
-                      actions: _availableActions(participant),
-                      onAction: _busy
-                          ? null
-                          : (action) =>
-                                _runParticipantAction(participant, action),
-                    );
-                  },
-                ),
-              );
-            },
-          ),
+                    },
+                  ),
+                );
+              },
+            ),
+          ],
         ],
       ),
     );

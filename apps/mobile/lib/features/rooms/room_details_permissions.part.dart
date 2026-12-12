@@ -6,7 +6,10 @@ mixin _RoomPermissionStateLogic
   var _permissionEpoch = 0;
 
   bool get _permissionRoomEligible =>
-      _room != null && _isGroupOrPublic && !_room!.isFederated;
+      _room != null &&
+      _isGroupOrPublic &&
+      !_room!.isFederated &&
+      !_isClassified;
 
   bool get _canEditDefaultPermissions =>
       _permissionRoomEligible &&

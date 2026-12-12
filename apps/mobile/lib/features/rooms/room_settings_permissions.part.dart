@@ -360,7 +360,7 @@ void _requirePermissionModerator(
   final remote = room.wire['remoteServer'];
   if (!roles.contains(room.participantType) ||
       !const {2, 3}.contains(room.type) ||
-      room.attributes & 4 != 0 ||
+      room.isClassified ||
       (remote is String && remote.isNotEmpty) ||
       (kind != PermissionEditKind.attendee && room.objectType == 'room')) {
     throw const RoomSettingsException(RoomSettingsError.forbidden);

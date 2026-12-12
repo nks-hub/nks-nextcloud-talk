@@ -17,7 +17,7 @@ mixin _RoomSipStateLogic
   /// exists; both are required and classified rooms stay fail-closed.
   bool get _canSetSip =>
       _isModerator &&
-      ((_room?.attributes ?? 0) & _classifiedRoomAttribute) == 0 &&
+      !_isClassified &&
       (_room?.canEnableSip ?? false) &&
       _talkFeatures.contains(_sipCapability);
 

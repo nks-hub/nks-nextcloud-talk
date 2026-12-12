@@ -9,13 +9,9 @@ mixin _RoomBotsStateLogic
 
   bool get _canManageBots {
     final role = participantRoleFor(_room?.participantType ?? -1);
-    final attributes = _room?.wire['attributes'];
-    final classified =
-        attributes is int &&
-        (attributes & _classifiedRoomAttribute) == _classifiedRoomAttribute;
     return !_botManagementDenied &&
         (role == ParticipantRole.owner || role == ParticipantRole.moderator) &&
-        !classified &&
+        !_isClassified &&
         _talkFeatures.contains(_botsCapability);
   }
 

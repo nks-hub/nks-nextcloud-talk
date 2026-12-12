@@ -214,7 +214,8 @@ void _requirePublicModerator(ConversationRoom room) {
   final remote = room.wire['remoteServer'];
   if (!const {1, 2}.contains(room.participantType) ||
       !const {2, 3}.contains(room.type) ||
-      room.attributes & 4 != 0 ||
+      room.isClassified ||
+      room.isPreserved ||
       (remote is String && remote.isNotEmpty)) {
     throw const RoomSettingsException(RoomSettingsError.forbidden);
   }

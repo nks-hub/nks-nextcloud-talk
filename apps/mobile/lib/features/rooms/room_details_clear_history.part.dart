@@ -2,7 +2,9 @@ part of 'room_details_screen.dart';
 
 extension _RoomDetailsClearHistoryState on _RoomDetailsScreenState {
   bool get _canClearHistory =>
-      _isModerator && _talkFeatures.contains(_clearHistoryCapability);
+      _isModerator &&
+      !_isPreserved &&
+      _talkFeatures.contains(_clearHistoryCapability);
 
   Future<void> _confirmClearHistory() async {
     if (_busy) {

@@ -1,6 +1,64 @@
 part of 'room_details_screen_test.dart';
 
 void _registerPublicPasswordTests() {
+  testWidgets('preservation locks guest access, discovery and history', (
+    tester,
+  ) async {
+    final owner = await withCapabilities({'listable-rooms', 'clear-history'});
+    final room = await _insertConversation(
+      database,
+      owner,
+      overrides: {
+        'attributes': 2 | 8,
+        'type': 3,
+        'canDeleteConversation': false,
+      },
+    );
+    await openDetails(
+      tester,
+      forAccount: owner,
+      forConversation: room,
+      client: participantsClient(const <Object?>[]),
+    );
+    for (final key in [
+      'guests-toggle',
+      'listable',
+      'clear-history',
+      'delete',
+    ]) {
+      expect(find.byKey(Key('room-details-$key')), findsNothing);
+    }
+    expect(find.byKey(const Key('room-details-invite-link')), findsOneWidget);
+    expect(find.byKey(const Key('room-details-password')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('preserving a room during confirmation stops publication', (
+    tester,
+  ) async {
+    final room = _conversationRoomJson();
+    final mutations = <http.Request>[];
+    await openDetails(
+      tester,
+      forAccount: account,
+      forConversation: conversation,
+      client: _publicPasswordClient(room, mutations, force: false),
+    );
+    await tester.tap(find.byKey(const Key('room-details-guests-toggle')));
+    final save = find.byKey(const Key('room-details-password-save'));
+    await _pumpUntil(tester, () => save.evaluate().isNotEmpty);
+    room['attributes'] = 2;
+    await tester.tap(save);
+    await _pumpUntil(
+      tester,
+      () => find.byType(SnackBar).evaluate().isNotEmpty || mutations.isNotEmpty,
+    );
+    expect(mutations, isEmpty);
+    expect(room['type'], 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets('reopening a room explains and retains its previous password', (
     tester,
   ) async {

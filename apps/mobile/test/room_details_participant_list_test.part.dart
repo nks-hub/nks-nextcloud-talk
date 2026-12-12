@@ -1,6 +1,125 @@
 part of 'room_details_screen_test.dart';
 
 void _registerParticipantListTests() {
+  for (final attributes in [8, 8 | 16]) {
+    testWidgets(
+      'channel members skip the restricted list, attributes=$attributes',
+      (tester) async {
+        final channel = await _insertConversation(
+          database,
+          account,
+          overrides: {
+            'attributes': attributes,
+            'participantType': 3,
+            'canLeaveConversation': attributes == 8,
+          },
+        );
+        var requests = 0;
+        await openDetails(
+          tester,
+          forAccount: account,
+          forConversation: channel,
+          client: MockClient((request) async {
+            if (request.url.path.endsWith('/participants')) requests++;
+            return _ocsFailure(403);
+          }),
+        );
+        await tester.runAsync(() => accounts.getAccount(account.id));
+        await tester.pump();
+        expect(requests, 0);
+        expect(
+          find.byKey(const Key('room-details-participants')),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('room-details-retry')), findsNothing);
+        expect(
+          find.byKey(const Key('room-details-leave')),
+          attributes == 8 ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  testWidgets('a channel moderator still sees the participant list', (
+    tester,
+  ) async {
+    final channel = await _insertConversation(
+      database,
+      account,
+      overrides: {'attributes': 8 | 16, 'participantType': 2},
+    );
+    await openDetails(
+      tester,
+      forAccount: account,
+      forConversation: channel,
+      client: participantsClient(_moderationParticipants()),
+    );
+    await _pumpUntil(
+      tester,
+      () => find.byKey(const Key('room-participant-3')).evaluate().isNotEmpty,
+    );
+    expect(find.byKey(const Key('room-participant-menu-3')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('classified rooms offer local invitations only', (tester) async {
+    final owner = await withCapabilities({
+      'email-csv-import',
+      'breakout-rooms-v1',
+      'listable-rooms',
+      'clear-history',
+      'conversation-permissions',
+      'mention-permissions',
+    });
+    final room = await _insertConversation(
+      database,
+      owner,
+      overrides: {'attributes': 4, 'isSensitive': true},
+    );
+    await openDetails(
+      tester,
+      forAccount: owner,
+      forConversation: room,
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/autocomplete/get')) {
+          return _ocsSuccess([
+            for (final source in [
+              'emails',
+              'phones',
+              'federated_users',
+              'users',
+            ])
+              {'source': source, 'id': source, 'label': source},
+          ]);
+        }
+        return _ocsSuccess();
+      }),
+    );
+    for (final key in [
+      'guests-toggle',
+      'listable',
+      'breakout',
+      'email-invitations',
+      'default-permissions',
+      'mention-permissions',
+    ]) {
+      expect(find.byKey(Key('room-details-$key')), findsNothing);
+    }
+    expect(find.byKey(const Key('room-details-clear-history')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('room-details-add-participant')));
+    await _pumpUntil(
+      tester,
+      () =>
+          find.byKey(const Key('add-participant-users')).evaluate().isNotEmpty,
+    );
+    for (final source in ['emails', 'phones', 'federated_users']) {
+      expect(find.byKey(Key('add-participant-$source')), findsNothing);
+    }
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'large participant list builds lazily and moderates the last row',
     (tester) async {

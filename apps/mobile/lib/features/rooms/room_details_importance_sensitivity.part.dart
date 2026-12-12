@@ -8,12 +8,6 @@ mixin _RoomImportanceSensitivityStateLogic
   bool get _canSetSensitive =>
       _room != null && _talkFeatures.contains(_sensitiveCapability);
 
-  bool get _isClassified {
-    final attributes = _room?.wire['attributes'];
-    return attributes is int &&
-        (attributes & _classifiedRoomAttribute) == _classifiedRoomAttribute;
-  }
-
   Future<void> _toggleImportant(bool important) async {
     await _runAction(() async {
       final room = await ref

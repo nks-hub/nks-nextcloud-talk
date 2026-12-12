@@ -15,6 +15,7 @@ extension _RoomDetailsEmailInvitationsState on _RoomDetailsStateLogic {
   bool get _canImportEmailInvitations =>
       _isModerator &&
       _isGroupOrPublic &&
+      !_isClassified &&
       _talkFeatures.contains(_emailCsvImportCapability);
 
   /// Resending has no capability of its own — it is the same participants
@@ -25,7 +26,7 @@ extension _RoomDetailsEmailInvitationsState on _RoomDetailsStateLogic {
       _isModerator && participants.any(_isEmailAttendee);
 
   bool _isEmailAttendee(Participant participant) =>
-      participant.actorType == _emailActorType;
+      !_isClassified && participant.actorType == _emailActorType;
 
   Future<void> _importEmailInvitations() async {
     if (_busy) {

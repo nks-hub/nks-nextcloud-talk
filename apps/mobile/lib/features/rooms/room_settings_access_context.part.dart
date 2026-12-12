@@ -1,5 +1,14 @@
 part of 'room_settings_service.dart';
 
+/// Bit flags from Talk's RoomAttributes. Older rooms default to zero.
+extension RoomAccessAttributes on ConversationRoom {
+  bool get isPreserved => attributes & 2 != 0;
+  bool get isClassified => attributes & 4 != 0;
+
+  // Announcements are channels with additional restrictions.
+  bool get isChannel => attributes & (8 | 16) != 0;
+}
+
 extension _RoomSettingsAccessContext on RoomSettingsService {
   Future<ConversationRoom> _readAccessRoom(
     _AuthContext context,
