@@ -1,7 +1,9 @@
 @TestOn('windows')
 library;
 
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +24,34 @@ import 'test_support.dart';
 final _live = Platform.environment['OWNTALK_LIVE_CLIPBOARD'] == '1';
 
 const _picture = Key('clipboard-image-offer-attach');
+
+/// Windows serializes reads through a shared Future. Its next callback must
+/// not land in a previous widget test's FakeAsync queue, which no longer runs.
+/// Keep only the real clipboard reads in the suite's zone.
+final class _LiveClipboardSource implements ClipboardImageSource {
+  _LiveClipboardSource(this._ioZone);
+
+  final Zone _ioZone;
+  static const _windows = WindowsClipboardImageSource();
+
+  @override
+  Future<Uint8List?> read() => _ioZone.run(_windows.read);
+
+  @override
+  Future<String?> peek() => _windows.peek();
+
+  @override
+  Listenable get changes => _windows.changes;
+
+  @override
+  bool survivesRestart(String id) => _windows.survivesRestart(id);
+
+  @override
+  bool get readNeedsConsent => _windows.readNeedsConsent;
+
+  @override
+  bool get offersWhileVisible => _windows.offersWhileVisible;
+}
 
 /// Puts a [width] x [height] picture on the clipboard from a separate
 /// process, as a bitmap or, with [pngFile], in the registered "PNG" format
@@ -100,6 +130,7 @@ Future<void> _writeText(String text) async {
 }
 
 void main() {
+  final clipboard = _LiveClipboardSource(Zone.current);
   late FocusNode focus;
   late ValueNotifier<bool> blocked;
   late List<PastedImage> attached;
@@ -122,9 +153,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          clipboardImageSourceProvider.overrideWithValue(
-            const WindowsClipboardImageSource(),
-          ),
+          clipboardImageSourceProvider.overrideWithValue(clipboard),
           clipboardOfferMemoryProvider.overrideWithValue(
             ClipboardOfferMemory(directory: scratch),
           ),
