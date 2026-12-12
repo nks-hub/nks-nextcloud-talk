@@ -8,10 +8,8 @@ import 'package:nextcloudtalk/features/settings/app_install_source.dart';
 
 /// Which builds are allowed to look for a newer one.
 ///
-/// The desktops always are. A phone is only ever allowed when nothing else is
-/// already keeping it up to date, and while that is still being worked out the
-/// answer has to be no — a download offered beside a shop breaks the shop's
-/// rules, and there is no undoing a shipped build that does it.
+/// A store-managed build leaves updates to the store. Android also waits for
+/// the installer check to finish before offering downloads.
 void main() {
   ProviderContainer containerWith(AsyncValue<AppInstallSource> source) {
     final container = ProviderContainer(
@@ -31,11 +29,7 @@ void main() {
 
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-  for (final platform in const [
-    TargetPlatform.windows,
-    TargetPlatform.macOS,
-    TargetPlatform.linux,
-  ]) {
+  for (final platform in const [TargetPlatform.windows, TargetPlatform.linux]) {
     test('$platform always looks for a newer build', () async {
       debugDefaultTargetPlatformOverride = platform;
       final container = containerWith(const AsyncData(AppInstallSource.store));
@@ -43,6 +37,14 @@ void main() {
       expect(container.read(updateCheckHostProvider), isTrue);
     });
   }
+
+  test('macOS checks GitHub only outside the Mac App Store', () {
+    const fromStore = bool.fromEnvironment('MAC_APP_STORE');
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final container = containerWith(const AsyncLoading());
+
+    expect(container.read(updateCheckHostProvider), !fromStore);
+  });
 
   test('an Android build installed by hand looks for a newer one', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;

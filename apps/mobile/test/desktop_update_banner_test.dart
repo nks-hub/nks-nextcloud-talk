@@ -22,7 +22,7 @@ void main() {
     TargetPlatform.linux,
   ]) {
     test(
-      '$platform checks by default and preserves an explicit opt-out',
+      '$platform respects the distribution default and an explicit opt-out',
       () async {
         debugDefaultTargetPlatformOverride = platform;
         final directory = await Directory.systemTemp.createTemp(
@@ -30,7 +30,7 @@ void main() {
         );
         addTearDown(() => directory.delete(recursive: true));
         final store = FileUpdateCheckPreferenceStore(directory: directory);
-        expect(await store.read(), isTrue);
+        expect(await store.read(), isDesktopUpdateCheckPlatform);
         await store.write(false);
         expect(
           await FileUpdateCheckPreferenceStore(directory: directory).read(),
