@@ -205,33 +205,19 @@ class RunnerTests: XCTestCase {
       kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
       kSecAttrKeySizeInBits as String: 2048,
     ]
-    var error: Unmanaged<CFError>?
-    guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
-      throw try XCTUnwrap(error?.takeRetainedValue() as Error?)
-    }
+    let privateKey = try XCTUnwrap(SecKeyCreateRandomKey(attributes as CFDictionary, nil))
     return (privateKey, try XCTUnwrap(SecKeyCopyPublicKey(privateKey)))
   }
 
-  private func encrypt(_ plaintext: Data, with publicKey: SecKey) throws -> Data {
-    var error: Unmanaged<CFError>?
-    guard
-      let ciphertext = SecKeyCreateEncryptedData(
-        publicKey,
-        .rsaEncryptionPKCS1,
-        plaintext as CFData,
-        &error
-      )
-    else {
-      throw try XCTUnwrap(error?.takeRetainedValue() as Error?)
-    }
-    return ciphertext as Data
+  private func encrypt(
+    _ plaintext: Data, with publicKey: SecKey, using algorithm: SecKeyAlgorithm = .rsaEncryptionPKCS1
+  ) throws -> Data {
+    try XCTUnwrap(SecKeyCreateEncryptedData(publicKey, algorithm, plaintext as CFData, nil)) as Data
   }
 
   func testDecryptorRecoversThePayloadEncryptedForTheOnlyCandidateKey() throws {
     let (privateKey, publicKey) = try makeTestKeyPair()
-    let plaintext = try XCTUnwrap(
-      "{\"app\":\"spreed\",\"subject\":\"New message\"}".data(using: .utf8)
-    )
+    let plaintext = Data(#"{"app":"spreed","subject":"New message"}"#.utf8)
     let ciphertext = try encrypt(plaintext, with: publicKey)
 
     let envelope = PushEnvelopeDecryptor.decodeWakeUpPayload(
@@ -243,25 +229,35 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(envelope?.matchedKeyIndex, 0)
   }
 
-  func testDecryptorPicksTheOneCandidateThatActuallyDecryptsIt() throws {
-    let (correctPrivateKey, correctPublicKey) = try makeTestKeyPair()
-    let (wrongPrivateKey, _) = try makeTestKeyPair()
-    let plaintext = try XCTUnwrap("{\"app\":\"spreed\"}".data(using: .utf8))
-    let ciphertext = try encrypt(plaintext, with: correctPublicKey)
+  func testDecryptorRestoresChatPreviewForTheMatchingAccountWithBothPaddings() throws {
+    let (generated, publicKey) = try makeTestKeyPair()
+    // A freshly generated key can reject bad padding differently from a reloaded key.
+    let bytes = try XCTUnwrap(SecKeyCopyExternalRepresentation(generated, nil))
+    let attributes = [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPrivate]
+    let key = try XCTUnwrap(SecKeyCreateWithData(bytes, attributes as CFDictionary, nil))
+    let (other, _) = try makeTestKeyPair()
+    let preview = "Alex\nPříští týden"
+    let plaintext = try JSONSerialization.data(withJSONObject: [
+      "app": "spreed", "type": "chat", "subject": preview, "id": "room", "nid": 42,
+    ])
 
-    let envelope = PushEnvelopeDecryptor.decodeWakeUpPayload(
-      ciphertext: ciphertext,
-      candidates: [wrongPrivateKey, correctPrivateKey]
-    )
-
-    XCTAssertEqual(envelope?.payload["app"] as? String, "spreed")
-    XCTAssertEqual(envelope?.matchedKeyIndex, 1)
+    for algorithm: SecKeyAlgorithm in [.rsaEncryptionOAEPSHA1, .rsaEncryptionPKCS1] {
+      let ciphertext = try encrypt(plaintext, with: publicKey, using: algorithm)
+      let envelope = try XCTUnwrap(
+        PushEnvelopeDecryptor.decodeWakeUpPayload(ciphertext: ciphertext, candidates: [other, key])
+      )
+      XCTAssertEqual(envelope.payload["subject"] as? String, preview)
+      XCTAssertEqual(envelope.matchedKeyIndex, 1)
+      XCTAssertNil(
+        PushEnvelopeDecryptor.decodeWakeUpPayload(ciphertext: ciphertext, candidates: [key, key])
+      )
+    }
   }
 
   func testDecryptorReturnsNilWhenNoCandidateKeyMatches() throws {
     let (_, publicKey) = try makeTestKeyPair()
     let (wrongPrivateKey, _) = try makeTestKeyPair()
-    let plaintext = try XCTUnwrap("{\"app\":\"spreed\"}".data(using: .utf8))
+    let plaintext = Data(#"{"app":"spreed"}"#.utf8)
     let ciphertext = try encrypt(plaintext, with: publicKey)
 
     XCTAssertNil(
@@ -274,9 +270,7 @@ class RunnerTests: XCTestCase {
 
   func testDecryptorRejectsCiphertextThatDecryptsToNonJson() throws {
     let (privateKey, publicKey) = try makeTestKeyPair()
-    // A valid RSA/PKCS#1 v1.5 ciphertext whose plaintext just isn't JSON —
-    // the padding check alone must not be treated as proof of a match.
-    let ciphertext = try encrypt(try XCTUnwrap("not json".data(using: .utf8)), with: publicKey)
+    let ciphertext = try encrypt(Data("not json".utf8), with: publicKey)
 
     XCTAssertNil(
       PushEnvelopeDecryptor.decodeWakeUpPayload(
@@ -289,28 +283,17 @@ class RunnerTests: XCTestCase {
   func testDecryptorRejectsInputThatIsNotExactlyOneRsaBlock() throws {
     let (privateKey, _) = try makeTestKeyPair()
 
-    // Anyone who knows the device token can send `nc-subject` — this must
-    // never reach SecKeyCreateDecryptedData at all, not just fail to match.
-    XCTAssertNil(
-      PushEnvelopeDecryptor.decodeWakeUpPayload(
-        ciphertext: Data(repeating: 0, count: 4096),
-        candidates: [privateKey]
+    for length in [0, 255, 257, 4096] {
+      let ciphertext = Data(repeating: 0, count: length)
+      XCTAssertNil(
+        PushEnvelopeDecryptor.decodeWakeUpPayload(ciphertext: ciphertext, candidates: [privateKey])
       )
-    )
-    XCTAssertNil(
-      PushEnvelopeDecryptor.decodeWakeUpPayload(
-        ciphertext: Data(),
-        candidates: [privateKey]
-      )
-    )
+    }
   }
 
   func testDecryptorRejectsJsonWithoutAnAppField() throws {
     let (privateKey, publicKey) = try makeTestKeyPair()
-    // Valid JSON, valid padding, but none of Nextcloud's real payloads ever
-    // omit `app` — this is what actually tells a genuine decrypt apart from
-    // padding that happened to unwrap into unrelated JSON.
-    let plaintext = try XCTUnwrap("{\"subject\":\"New message\"}".data(using: .utf8))
+    let plaintext = Data(#"{"subject":"New message"}"#.utf8)
     let ciphertext = try encrypt(plaintext, with: publicKey)
 
     XCTAssertNil(

@@ -53,7 +53,7 @@ An undecryptable message is discarded without a trace — nothing is shown, noth
 
 ### Delivery
 
-`NksFirebaseMessagingService` receives a `data`-only message from the proxy with a single key `nc-subject`, which is the base64 of the RSA ciphertext exactly as Nextcloud produced it. It decrypts it with the private key from the Android Keystore (RSA, PKCS#1 v1.5 — Nextcloud has that default in its appconfig) and passes the result into the **same** `AndroidWebPushPayloadParser` and `AndroidSystemNotifications.apply` that Web Push uses. A second display layer therefore does not exist.
+`NksFirebaseMessagingService` receives a `data`-only message from the proxy with a single key `nc-subject`, which is the base64 of the RSA ciphertext exactly as Nextcloud produced it. It decrypts it with the private key from the Android Keystore (RSA, PKCS#1 v1.5 or OAEP-SHA1 for keys that support it) and passes the result into the **same** `AndroidWebPushPayloadParser` and `AndroidSystemNotifications.apply` that Web Push uses. A second display layer therefore does not exist.
 
 Which account receives the message is determined by which key opens it — there is one token per device, and the keys are per account. The list of signed-in accounts is sent to the native side by Dart (`setAccounts`), because a delivery may wake a dead process.
 
@@ -144,16 +144,18 @@ On the Apple side this is what is needed:
 | App Group | `group.com.nkshub.nextcloudtalk` |
 | APNs key | token-based `.p8`, both Sandbox and Production |
 
-The extension has its own App ID and, through the App Group, reaches the private key it uses to decrypt the notification. Certificates are not needed, the `.p8` replaces them and does not expire.
+The extension has its own App ID. It reads the private key through a Keychain access group shared with the app. Certificates are not needed, the `.p8` replaces them and does not expire.
 
 Just as on Android (above), here too only one source is able to display a notification: `pubspec.yaml` contains no local notification package and Dart calls nothing anywhere that would produce a notification — Client Push over the websocket only starts `ConversationSyncService.sync`. The banner on the screen comes exclusively from what the Notification Service Extension builds out of the APNs payload. A running application therefore cannot receive the same message visibly twice, even if Client Push and APNs announced it practically simultaneously — there is no second display source, so there is nothing to deduplicate.
+
+`PushEnvelopeDecryptor` accepts only a 256-byte RSA block in `nc-subject`. It tries OAEP-SHA1 (the default in Nextcloud 35), then PKCS#1 v1.5. Apple can return bytes for invalid PKCS#1 padding. Each attempt must yield JSON with a non-empty `app` string, and exactly one account key must match.
 
 ### Implementation state: iOS finished and verified live through our own proxy
 
 DONE AND VERIFIED in `d75d0b8` (built through `flutter run` + `xcodebuild test`, not just `analyze`), state as of 2026-08-27/28:
 
 - The Notification Service Extension as its own Xcode target (two real build-blocking bugs in the hand-written `project.pbxproj` found and fixed by an actual build, not by reading — a missing `XCBuildConfiguration`/`XCConfigurationList` and a missing `PBXSourcesBuildPhase` object).
-- Decryption of `nc-subject` (`PushEnvelopeDecryptor`, PKCS#1 v1.5 first, OAEP-SHA1 as Nextcloud's only alternative); the ciphertext is rejected if it is not exactly 256 B (the RSA-2048 modulus) — the check happens before the first `SecKeyCreateDecryptedData`, not after it. The payload must carry `app` as a non-empty string, "it is a JSON object" alone is not enough.
+- Decryption of `nc-subject` with `PushEnvelopeDecryptor`, including checks for a 256-byte ciphertext and a non-empty `app` string.
 - Rewriting the title/body and `content.categoryIdentifier` for Reply/Mark as Read. The title is identical to Android: `app == "spreed"` → the localized application name, otherwise the raw `app` id — switching between devices must not show a different text for the same message.
 - Both the tap and the notification actions carry the account **directly from the decrypting key** (the Keychain label, `PushDeviceKeyStore.setAccount`/`allKeys()`), not reconstructed from the server host. An independent audit (Codex) flagged this as a serious finding: two accounts on the same server could otherwise send a tap or a reply from a notification under a foreign identity. `ApplePushNotificationOpenDelivery` carries `{accountId, roomToken}` in the same queue shape as `AppleDeepLinkDelivery`, but it is a separate mechanism — it mirrors the Android `AndroidNotificationOpen`, which also does not go through the deep-link resolver.
 - `ApplePushRegistrationCoordinator.dispose()` waits for an in-progress `_drain()` before closing the gateway client — previously it could interrupt an in-flight register/unregister and leave the device registered only with Nextcloud, or only with the proxy. Verified the other way round too: without the fix, the test fails exactly on "dispose must wait for the in-flight drain".

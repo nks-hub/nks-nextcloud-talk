@@ -31,11 +31,7 @@ enum PushEnvelopeDecryptor {
   /// own 344-character base64 cap.
   private static let expectedCiphertextLength = 256
 
-  /// Tries every RSA private key in `candidates` against `ciphertext`,
-  /// PKCS#1 v1.5 first (Nextcloud's default), then OAEP-SHA1 (its only
-  /// configurable alternative). Returns the decoded payload only if exactly
-  /// one candidate produces a valid one — zero or multiple matches both
-  /// count as "not routable" rather than picking one at random.
+  /// Route only when exactly one candidate decrypts a valid payload.
   static func decodeWakeUpPayload(
     ciphertext: Data,
     candidates: [SecKey]
@@ -44,10 +40,7 @@ enum PushEnvelopeDecryptor {
       return nil
     }
     let matches = candidates.indices.compactMap { index -> DecodedEnvelope? in
-      guard
-        let payload = decrypt(ciphertext: ciphertext, with: candidates[index])
-          .flatMap(validWakeUpPayload)
-      else {
+      guard let payload = decrypt(ciphertext: ciphertext, with: candidates[index]) else {
         return nil
       }
       return DecodedEnvelope(payload: payload, matchedKeyIndex: index)
@@ -55,11 +48,15 @@ enum PushEnvelopeDecryptor {
     return matches.count == 1 ? matches[0] : nil
   }
 
-  private static func decrypt(ciphertext: Data, with key: SecKey) -> Data? {
-    for algorithm: SecKeyAlgorithm in [.rsaEncryptionPKCS1, .rsaEncryptionOAEPSHA1] {
-      guard SecKeyIsAlgorithmSupported(key, .decrypt, algorithm) else { continue }
-      if let plaintext = SecKeyCreateDecryptedData(key, algorithm, ciphertext as CFData, nil) {
-        return plaintext as Data
+  private static func decrypt(ciphertext: Data, with key: SecKey) -> [String: Any]? {
+    // Nextcloud 35 defaults to OAEP. Apple can return bytes even on invalid
+    // PKCS#1 v1.5 padding, so validate each attempt before accepting it.
+    for algorithm: SecKeyAlgorithm in [.rsaEncryptionOAEPSHA1, .rsaEncryptionPKCS1] {
+      if SecKeyIsAlgorithmSupported(key, .decrypt, algorithm),
+        let plaintext = SecKeyCreateDecryptedData(key, algorithm, ciphertext as CFData, nil),
+        let payload = validWakeUpPayload(from: plaintext as Data)
+      {
+        return payload
       }
     }
     return nil
