@@ -1,1 +1,1 @@
-On Talk 25, channel members can open conversation details without an error about the participant list. OwnTalk hides options that the server blocks for preserved or classified conversations. If a call fails to reconnect, you can retry it without closing the chat.
+Message previews work again on iPhone, iPad and Mac after the upgrade to Nextcloud 35. You can reply or mark a message as read from the notification. Sensitive conversations still hide the message text.
