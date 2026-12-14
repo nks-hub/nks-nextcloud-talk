@@ -513,11 +513,23 @@ final class _AuthenticatedImageViewerState
             minimum: const EdgeInsets.all(8),
             child: Align(
               alignment: Alignment.topRight,
-              child: _ViewerIconButton(
-                key: const Key('authenticated-image-close'),
-                tooltip: strings.close,
-                icon: Icons.close_rounded,
-                onPressed: () => Navigator.of(context).maybePop(),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_notes case final photo?)
+                    PhotoPinsToggle(
+                      photo: photo,
+                      visible: _pinsVisible,
+                      onChanged: (visible) =>
+                          setState(() => _pinsVisible = visible),
+                    ),
+                  _ViewerIconButton(
+                    key: const Key('authenticated-image-close'),
+                    tooltip: strings.close,
+                    icon: Icons.close_rounded,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                ],
               ),
             ),
           ),
@@ -557,15 +569,8 @@ final class _AuthenticatedImageViewerState
                           ? null
                           : () => _zoomBy(1.25),
                     ),
-                    if (_notes case final photo?) ...[
-                      PhotoPinsToggle(
-                        photo: photo,
-                        visible: _pinsVisible,
-                        onChanged: (visible) =>
-                            setState(() => _pinsVisible = visible),
-                      ),
+                    if (_notes case final photo?)
                       PhotoNotesButton(photo: photo),
-                    ],
                     _ViewerIconButton(
                       key: const Key('authenticated-image-save'),
                       tooltip: strings.saveImage,
