@@ -1,17 +1,25 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:talk_protocol/talk_protocol.dart' show AccountId;
 import 'package:uuid/uuid.dart';
 
+import '../../../app_providers.dart';
 import '../../../data/app_database.dart';
 import '../../../data/chat_media_repository.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../calls/call_participants_sheet.dart'
+    show callParticipantNamesProvider;
 import '../../owntalk_extensions/owntalk_extensions_service.dart';
+import '../composer/account_collection_store.dart';
 
 part 'photo_notes_canvas.dart';
+part 'photo_notes_overlay.dart';
+part 'photo_notes_summary.dart';
 
 typedef PhotoNoteTarget = ({String room, int message, int file});
 const _feature = 'chat.photoNotes';
@@ -20,49 +28,78 @@ final _support = FutureProvider.autoDispose.family<bool, String>(
       ref.watch(ownTalkExtensionsServiceProvider).supports(account, _feature),
 );
 
+/// A shared photo and what is needed to open its original.
+typedef NotedPhoto = ({
+  StoredAccount account,
+  PhotoNoteTarget target,
+  ChatMediaRepository repository,
+  Uri uri,
+  String contentType,
+  String name,
+});
+
+/// Opens the discussion on [photo], at [pin] when it still exists.
+Future<void> openPhotoNotes(
+  BuildContext context,
+  NotedPhoto photo, {
+  String? pin,
+}) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      settings: const RouteSettings(name: '/chat/image/notes'),
+      builder: (_) => _PhotoNotesScreen(photo: photo, pin: pin),
+    ),
+  );
+  final room = (accountId: photo.account.id, roomToken: photo.target.room);
+  container.invalidate(
+    _photoPins((account: photo.account.id, photo: photo.target)),
+  );
+  if (container.exists(photoNoteSummariesProvider(room))) {
+    container.read(photoNoteSummariesProvider(room)).refresh();
+  }
+}
+
 class PhotoNotesButton extends ConsumerWidget {
-  const PhotoNotesButton({
-    super.key,
-    required this.account,
-    required this.target,
-    required this.repository,
-    required this.uri,
-    required this.contentType,
-    required this.name,
-  });
-  final StoredAccount account;
-  final PhotoNoteTarget target;
-  final ChatMediaRepository repository;
-  final Uri uri;
-  final String contentType, name;
+  const PhotoNotesButton({super.key, required this.photo});
+  final NotedPhoto photo;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(_support(account.id)).valueOrNull != true) {
+    if (ref.watch(_support(photo.account.id)).valueOrNull != true) {
       return const SizedBox.shrink();
     }
+    final pins =
+        ref
+            .watch(_photoPins((account: photo.account.id, photo: photo.target)))
+            .valueOrNull
+            ?.length ??
+        0;
     return IconButton(
       key: const Key('open-photo-notes'),
       color: Colors.white,
       tooltip: AppLocalizations.of(context).photoNotes,
-      icon: const Icon(Icons.add_location_alt_outlined),
-      onPressed: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          settings: const RouteSettings(name: '/chat/image/notes'),
-          builder: (_) => _PhotoNotesScreen(button: this),
-        ),
+      icon: Badge.count(
+        count: pins,
+        isLabelVisible: pins > 0,
+        child: const Icon(Icons.add_location_alt_outlined),
       ),
+      onPressed: () => unawaited(openPhotoNotes(context, photo)),
     );
   }
 }
 
 class _PhotoEntry {
-  const _PhotoEntry(this.id, this.author, this.body);
+  const _PhotoEntry(this.id, this.author, this.body, this.createdAt);
   final String id, author, body;
+
+  /// Unix seconds. Posts written before OwnTalk Extensions 0.11 have none.
+  final int? createdAt;
   factory _PhotoEntry.fromJson(Map data) => _PhotoEntry(
     data['id'] as String,
     data['author'] as String,
     data['body'] as String,
+    data['createdAt'] as int?,
   );
 }
 
@@ -92,8 +129,11 @@ class _Pin {
 }
 
 class _PhotoNotesScreen extends ConsumerStatefulWidget {
-  const _PhotoNotesScreen({required this.button});
-  final PhotoNotesButton button;
+  const _PhotoNotesScreen({required this.photo, this.pin});
+  final NotedPhoto photo;
+
+  /// Selected once the pins arrive.
+  final String? pin;
   @override
   ConsumerState<_PhotoNotesScreen> createState() => _PhotoNotesScreenState();
 }
@@ -111,6 +151,7 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
   bool _placing = false, _busy = false, _canEdit = false;
   int? _error;
   Timer? _timer;
+  String? _seen;
   _Pin? get _pin => _pins.where((p) => p.entry.id == _selected).firstOrNull;
 
   @override
@@ -153,11 +194,11 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
       _canEdit = false;
     });
     try {
-      final button = widget.button;
-      final file = await button.repository.loadOriginalFile(
-        account: button.account,
-        uri: button.uri,
-        expectedContentType: button.contentType,
+      final photo = widget.photo;
+      final file = await photo.repository.loadOriginalFile(
+        account: photo.account,
+        uri: photo.uri,
+        expectedContentType: photo.contentType,
       );
       var version = file.etag?.trim();
       if (version == null || version.isEmpty || version.startsWith('W/')) {
@@ -198,6 +239,9 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
       _resetSelection();
       _transform.value = Matrix4.identity();
       await _fetch();
+      if (mounted && _pins.any((pin) => pin.entry.id == widget.pin)) {
+        setState(() => _resetSelection(widget.pin));
+      }
     } catch (e) {
       _recordFailure(e);
     } finally {
@@ -216,7 +260,7 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
       OwnTalkExtensionsError.unavailable => true,
       _ => false,
     };
-    if (lostSession) ref.invalidate(_support(widget.button.account.id));
+    if (lostSession) ref.invalidate(_support(widget.photo.account.id));
     final accessLost = lostSession || code == 401 || code == 403 || code == 404;
     setState(() {
       _error = accessLost ? 404 : code ?? 0;
@@ -232,12 +276,12 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
   }
 
   Future<void> _fetch({String? replyTo, Map<String, Object?>? write}) async {
-    final b = widget.button;
-    final target = b.target;
+    final photo = widget.photo;
+    final target = photo.target;
     final response = await ref
         .read(ownTalkExtensionsServiceProvider)
         .featureRequest(
-          accountId: b.account.id,
+          accountId: photo.account.id,
           feature: _feature,
           path: [
             'room',
@@ -268,6 +312,29 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
       _canEdit = canEdit;
       _error = null;
     });
+    unawaited(_markSeen(pins));
+  }
+
+  Future<void> _markSeen(List<_Pin> pins) async {
+    _PhotoEntry? last;
+    for (final entry in [
+      for (final pin in pins) ...[pin.entry, ...pin.replies],
+    ]) {
+      if ((entry.createdAt ?? 0) >= (last?.createdAt ?? 0)) last = entry;
+    }
+    if (last == null || last.id == _seen) return;
+    _seen = last.id;
+    try {
+      await ref
+          .read(photoNoteSeenStoreProvider)
+          .mark(
+            AccountId.parse(widget.photo.account.id),
+            widget.photo.target,
+            last.id,
+          );
+    } on Object {
+      // The dot in the conversation stays; the discussion itself is fine.
+    }
   }
 
   Future<void> _refresh() async {
@@ -339,6 +406,27 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context);
+    final names = ref
+        .watch(
+          callParticipantNamesProvider((
+            accountId: widget.photo.account.id,
+            roomToken: widget.photo.target.room,
+          )),
+        )
+        .valueOrNull;
+    String signature(_PhotoEntry entry) {
+      final name = names?['actor:users:${entry.author}'] ?? entry.author;
+      final written = entry.createdAt;
+      if (written == null) return name;
+      final at = DateTime.fromMillisecondsSinceEpoch(written * 1000);
+      final dates = MaterialLocalizations.of(context);
+      final time = dates.formatTimeOfDay(
+        TimeOfDay.fromDateTime(at),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      );
+      return '$name · ${dates.formatShortDate(at)} $time';
+    }
+
     final image = _image, pin = _pin;
     final editorOpen = _draft != null || pin != null;
     final error = _error;
@@ -392,7 +480,10 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
             ListTile(
               leading: Text('${i + 1}'),
               title: Text(_pins[i].entry.body),
-              subtitle: Text(_pins[i].entry.author),
+              subtitle: Text(signature(_pins[i].entry)),
+              trailing: _pins[i].replies.isEmpty
+                  ? null
+                  : Text('${_pins[i].replies.length}'),
               onTap: () => _select(_pins[i].entry.id),
             ),
         ],
@@ -413,7 +504,7 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    entry.author,
+                    signature(entry),
                     style: Theme.of(context).textTheme.labelMedium,
                   ),
                   SelectableText(entry.body),
@@ -482,7 +573,7 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
           );
     return Scaffold(
       appBar: AppBar(
-        title: Tooltip(message: widget.button.name, child: Text(s.photoNotes)),
+        title: Tooltip(message: widget.photo.name, child: Text(s.photoNotes)),
         actions: [
           if (_version != null)
             IconButton(

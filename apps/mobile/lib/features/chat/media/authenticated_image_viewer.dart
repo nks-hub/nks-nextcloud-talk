@@ -113,6 +113,19 @@ final class _AuthenticatedImageViewerState
   ChatMediaImage? _loaded;
   ChatMediaFile? _original;
   bool _exporting = false;
+  bool _pinsVisible = true;
+
+  NotedPhoto? get _notes => switch (widget.noteTarget) {
+    final target? => (
+      account: widget.account,
+      target: target,
+      repository: widget.repository,
+      uri: widget.originalUri,
+      contentType: widget.originalContentType,
+      name: widget.imageName,
+    ),
+    null => null,
+  };
 
   @override
   void initState() {
@@ -458,6 +471,10 @@ final class _AuthenticatedImageViewerState
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) => _ImageLoadFailure(onRetry: _retry),
               );
+              final notes = _notes;
+              final noted = notes != null && _pinsVisible
+                  ? PhotoPinsOverlay(photo: notes, child: photo)
+                  : photo;
               return Semantics(
                 image: true,
                 label: widget.imageName,
@@ -483,7 +500,7 @@ final class _AuthenticatedImageViewerState
                       },
                       child: SizedBox.expand(
                         child: Center(
-                          child: widget.photoSurface?.call(photo) ?? photo,
+                          child: widget.photoSurface?.call(noted) ?? noted,
                         ),
                       ),
                     );
@@ -540,15 +557,15 @@ final class _AuthenticatedImageViewerState
                           ? null
                           : () => _zoomBy(1.25),
                     ),
-                    if (widget.noteTarget case final target?)
-                      PhotoNotesButton(
-                        account: widget.account,
-                        target: target,
-                        repository: widget.repository,
-                        uri: widget.originalUri,
-                        contentType: widget.originalContentType,
-                        name: widget.imageName,
+                    if (_notes case final photo?) ...[
+                      PhotoPinsToggle(
+                        photo: photo,
+                        visible: _pinsVisible,
+                        onChanged: (visible) =>
+                            setState(() => _pinsVisible = visible),
                       ),
+                      PhotoNotesButton(photo: photo),
+                    ],
                     _ViewerIconButton(
                       key: const Key('authenticated-image-save'),
                       tooltip: strings.saveImage,

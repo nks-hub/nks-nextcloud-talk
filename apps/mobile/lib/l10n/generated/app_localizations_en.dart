@@ -4823,6 +4823,53 @@ class AppLocalizationsEn extends AppLocalizations {
       'A reply has already arrived.';
 
   @override
+  String get photoPinsHide => 'Hide pins';
+
+  @override
+  String get photoPinsShow => 'Show pins';
+
+  @override
+  String get photoNotesUnread => 'Unread note';
+
+  @override
+  String photoPinsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pins',
+      one: '1 pin',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String photoPinRepliesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count replies',
+      one: '1 reply',
+      zero: 'no replies',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String photoPinTold(String name, int number, String text) {
+    return '$name added pin $number to the photo: $text';
+  }
+
+  @override
+  String photoReplyTold(String name, int number, String text) {
+    return '$name replied to pin $number: $text';
+  }
+
+  @override
+  String photoNotesTold(String name, int count) {
+    return '$name added $count notes to the photo';
+  }
+
+  @override
   String get photoNotes => 'Notes on photo';
 
   @override

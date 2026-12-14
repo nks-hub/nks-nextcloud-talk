@@ -16,6 +16,7 @@
 - 💬 **Conversations** - Reply in a thread, react, mention people, search across chats, or pin a message. Search results open at the matching message.
 - 📤 **Sharing and forwarding** - Preview a file or message, search your conversations and confirm the recipient. The picker shows names and avatars. Android also offers recent conversations in the system share sheet.
 - 📎 **Attachments** - Send photos, files, voice messages, locations, contacts, polls and GIFs. A copied image can go into a draft with a caption or be sent directly when a preview is available.
+- 📍 **Notes on photos** - Pin a note to a spot on a shared photo and reply to it. With OwnTalk Extensions, the conversation shows how many notes a photo has and tells you about new ones.
 - 🎨 **Stickers** - Make a sticker from a photo or import an animation. With OwnTalk Extensions, you can place, rotate or resize a sticker on a message or a photo in an album.
 - 📞 **Calls** - Start audio or video calls, invite participants and share your screen. OwnTalk supports Talk's internal signalling and its high-performance backend.
 - 🔔 **Notifications** - Android and iOS can alert you while the app is closed. Windows and macOS show system notifications while OwnTalk is running. Chat notifications can include the sender's avatar.

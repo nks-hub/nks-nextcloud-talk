@@ -940,7 +940,7 @@ bool _shouldShowReplyPreview(ChatMessage? message, int? conversationThreadId) {
 bool _pendingSharesGroup(CachedChatMessage earlier, String loginName) {
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   final difference = now - earlier.timestamp;
-  return earlier.systemMessage.isEmpty &&
+  return !_standsAlone(earlier) &&
       earlier.actorType == 'users' &&
       earlier.actorId == loginName &&
       _sameLocalDay(earlier.timestamp, now) &&
@@ -949,9 +949,14 @@ bool _pendingSharesGroup(CachedChatMessage earlier, String loginName) {
       difference <= 5 * 60;
 }
 
+/// Drawn as a line of its own, so no bubble joins it.
+bool _standsAlone(CachedChatMessage message) =>
+    message.systemMessage.isNotEmpty ||
+    message.referenceId.startsWith(PhotoNoteMessage.referencePrefix);
+
 bool _messagesShareGroup(CachedChatMessage earlier, CachedChatMessage later) {
-  if (earlier.systemMessage.isNotEmpty ||
-      later.systemMessage.isNotEmpty ||
+  if (_standsAlone(earlier) ||
+      _standsAlone(later) ||
       earlier.actorType != later.actorType ||
       earlier.actorId != later.actorId ||
       !_sameLocalDay(earlier.timestamp, later.timestamp)) {

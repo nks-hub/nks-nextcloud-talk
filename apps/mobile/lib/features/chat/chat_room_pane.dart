@@ -62,6 +62,8 @@ import 'stickers/sticker_surface.dart';
 import '../owntalk_extensions/owntalk_room_extras.dart';
 import 'chat_pin_reminder_schedule.dart';
 import 'chat_message_content.dart';
+import 'media/photo_note_message.dart';
+import 'media/photo_notes.dart';
 import 'photo_album_grouping.dart';
 import 'chat_pending_attachments.dart';
 import 'chat_scroll_controller.dart';

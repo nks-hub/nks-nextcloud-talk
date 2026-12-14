@@ -65,6 +65,7 @@ final personalCollectionsCleanupProvider = Provider<AccountCollectionsCleanup>((
   final drafts = ref.watch(draftHandoffProvider);
   final stickers = ref.watch(stickerLibraryProvider);
   final placements = ref.watch(stickerPlacementDeliveryProvider);
+  final photoNotes = ref.watch(photoNoteSeenStoreProvider);
   return (account) async {
     await Future.wait([
       gifs.delete(account),
@@ -73,6 +74,7 @@ final personalCollectionsCleanupProvider = Provider<AccountCollectionsCleanup>((
       drafts.delete(account),
       stickers.delete(account),
       placements.delete(account),
+      photoNotes.delete(account),
     ]);
   };
 });

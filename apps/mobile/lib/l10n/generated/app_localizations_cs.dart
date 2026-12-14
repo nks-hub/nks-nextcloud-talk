@@ -4829,6 +4829,61 @@ class AppLocalizationsCs extends AppLocalizations {
   String get unansweredReminderAlreadyAnswered => 'Odpověď už přišla.';
 
   @override
+  String get photoPinsHide => 'Skrýt značky';
+
+  @override
+  String get photoPinsShow => 'Zobrazit značky';
+
+  @override
+  String get photoNotesUnread => 'Nepřečtená poznámka';
+
+  @override
+  String photoPinsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count značek',
+      few: '$count značky',
+      one: '1 značka',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String photoPinRepliesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count odpovědí',
+      few: '$count odpovědi',
+      one: '1 odpověď',
+      zero: 'bez odpovědí',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String photoPinTold(String name, int number, String text) {
+    return '$name přidal(a) k fotce značku $number: $text';
+  }
+
+  @override
+  String photoReplyTold(String name, int number, String text) {
+    return '$name odpověděl(a) u značky $number: $text';
+  }
+
+  @override
+  String photoNotesTold(String name, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count poznámek',
+      few: '$count poznámky',
+    );
+    return '$name přidal(a) k fotce $_temp0';
+  }
+
+  @override
   String get photoNotes => 'Poznámky na fotce';
 
   @override

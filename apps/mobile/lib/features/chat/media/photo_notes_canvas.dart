@@ -104,34 +104,13 @@ class _PhotoCanvasState extends State<_PhotoCanvas> {
                 String label,
                 VoidCallback? tap,
                 bool selected,
-              ) {
-                final diameter = 40.0.clamp(0.0, size.shortestSide);
-                return Positioned(
-                  left: point.dx * size.width - diameter / 2,
-                  top: point.dy * size.height - diameter / 2,
-                  width: diameter,
-                  height: diameter,
-                  child: Semantics(
-                    button: tap != null,
-                    label: '${s.photoPin} $label',
-                    child: Tooltip(
-                      message: '${s.photoPin} $label',
-                      child: IconButton.filled(
-                        style: IconButton.styleFrom(
-                          backgroundColor: selected
-                              ? Colors.amber.shade800
-                              : Colors.indigo.shade700,
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white, width: 2),
-                          padding: EdgeInsets.zero,
-                        ),
-                        onPressed: tap,
-                        icon: Text(label),
-                      ),
-                    ),
-                  ),
-                );
-              }
+              ) => _PhotoPinMark(
+                point: point,
+                size: size,
+                label: label,
+                onTap: tap,
+                selected: selected,
+              );
 
               return Center(
                 child: SizedBox.fromSize(

@@ -93,6 +93,19 @@ final class _MessageBubble extends StatelessWidget {
     final canOpenThread =
         onOpenThread != null &&
         (parsed?.isThread == true || (!inlineReplies && threadReplies > 0));
+    final photoNote = parsed == null
+        ? null
+        : PhotoNoteMessage.tryParse(parsed!);
+    if (photoNote != null) {
+      return _PhotoNoteRow(
+        key: Key('photo-note-message-${message.messageId}'),
+        account: account,
+        message: message,
+        note: photoNote,
+        onJumpToMessage: onJumpToMessage,
+        onMessageActions: messageActions,
+      );
+    }
     if (isSystem) {
       // The time belongs here as much as on an ordinary message: a run of
       // "joined the call" / "left the call" is unreadable without it
@@ -930,6 +943,147 @@ final class _ReplySwipeState extends State<_ReplySwipe> {
       child: Transform.translate(
         offset: Offset(_offset, 0),
         child: widget.child,
+      ),
+    );
+  }
+}
+
+/// A new pin or reply on a photo, drawn as a line of the conversation instead
+/// of a bubble. A tap opens the photo at that pin.
+final class _PhotoNoteRow extends ConsumerStatefulWidget {
+  const _PhotoNoteRow({
+    super.key,
+    required this.account,
+    required this.message,
+    required this.note,
+    required this.onJumpToMessage,
+    required this.onMessageActions,
+  });
+
+  final StoredAccount account;
+  final CachedChatMessage message;
+  final PhotoNoteMessage note;
+  final ValueChanged<int> onJumpToMessage;
+  final VoidCallback? onMessageActions;
+
+  @override
+  ConsumerState<_PhotoNoteRow> createState() => _PhotoNoteRowState();
+}
+
+final class _PhotoNoteRowState extends ConsumerState<_PhotoNoteRow> {
+  @override
+  void initState() {
+    super.initState();
+    _refreshSummary();
+  }
+
+  @override
+  void didUpdateWidget(_PhotoNoteRow old) {
+    super.didUpdateWidget(old);
+    if (old.message.rawJson != widget.message.rawJson) _refreshSummary();
+  }
+
+  // The message arrives long before the photo's badge would ask again.
+  void _refreshSummary() {
+    final room = photoNoteSummariesProvider((
+      accountId: widget.account.id,
+      roomToken: widget.message.roomToken,
+    ));
+    if (ref.exists(room)) ref.read(room).refresh();
+  }
+
+  void _open() {
+    final image = chatGalleryImage(widget.account, widget.note.photo);
+    final target = image?.noteTarget;
+    if (image == null || target == null) {
+      widget.onJumpToMessage(widget.note.photo.messageId);
+      return;
+    }
+    unawaited(
+      openPhotoNotes(context, (
+        account: widget.account,
+        target: target,
+        repository: ref.read(chatMediaRepositoryProvider),
+        uri: image.originalUri,
+        contentType: image.contentType,
+        name: image.name,
+      ), pin: widget.note.pin),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    final name = widget.message.actorDisplayName.trim().isEmpty
+        ? widget.message.actorId
+        : widget.message.actorDisplayName;
+    final lines = widget.note.lines;
+    final text = lines.length > 1
+        ? [
+            strings.photoNotesTold(name, lines.length),
+            for (final line in lines) '${line.number}: ${line.text}',
+          ].join('\n')
+        : lines.single.reply
+        ? strings.photoReplyTold(name, lines.single.number, lines.single.text)
+        : strings.photoPinTold(name, lines.single.number, lines.single.text);
+    final clock = _formatMessageClock(context, widget.message.timestamp);
+    return ChatSelectionJoin(
+      separator: '\n',
+      breakBefore: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 20),
+        child: Semantics(
+          button: true,
+          label: '$text · $clock',
+          excludeSemantics: true,
+          onTap: _open,
+          onLongPress: widget.onMessageActions,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _open,
+            onLongPress: widget.onMessageActions,
+            onSecondaryTap: widget.onMessageActions,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: ChatBackgroundChip(
+                centered: true,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.middle,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 4),
+                          child: Icon(
+                            lines.first.reply
+                                ? Icons.chat_bubble_outline
+                                : Icons.location_on_outlined,
+                            size: 14,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                      TextSpan(text: text),
+                      const TextSpan(text: '  '),
+                      TextSpan(
+                        text: clock,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: color.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ],
+                  ),
+                  maxLines: 8,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(color: color),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

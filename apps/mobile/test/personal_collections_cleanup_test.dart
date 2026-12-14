@@ -11,6 +11,7 @@ import 'package:nextcloudtalk/features/chat/composer/gif_favorites.dart';
 import 'package:nextcloudtalk/features/chat/composer/giphy.dart';
 import 'package:nextcloudtalk/features/chat/composer/message_collections.dart';
 import 'package:nextcloudtalk/features/chat/composer/reply_templates.dart';
+import 'package:nextcloudtalk/features/chat/media/photo_notes.dart';
 import 'package:nextcloudtalk/features/chat/stickers/sticker_library.dart';
 import 'package:nextcloudtalk/features/settings/account_removal_service.dart';
 import 'package:nextcloudtalk/network/nextcloud_api.dart';
@@ -38,6 +39,8 @@ void main() {
       final collections = MessageCollectionStore(directory: root);
       final stickers = StickerLibrary(directory: root);
       addTearDown(stickers.dispose);
+      final photoNotes = PhotoNoteSeenStore(directory: root);
+      addTearDown(photoNotes.dispose);
       DraftHandoffStore openDrafts() => DraftHandoffStore(
         ({
           required accountId,
@@ -58,6 +61,7 @@ void main() {
           replyTemplateStoreProvider.overrideWithValue(templates),
           messageCollectionStoreProvider.overrideWithValue(collections),
           stickerLibraryProvider.overrideWithValue(stickers),
+          photoNoteSeenStoreProvider.overrideWithValue(photoNotes),
           draftHandoffProvider.overrideWithValue(drafts),
         ],
       );
@@ -94,6 +98,11 @@ void main() {
         await templates.save(account, name: 'Reply', text: 'Hello');
         await collections.create(account, 'Later');
         await stickers.save(account, tinyPng);
+        await photoNotes.mark(account, (
+          room: 'room123',
+          message: 10,
+          file: 47,
+        ), 'post');
         await drafts.setEnabled(account.value, true);
         await drafts.stage(
           (accountId: account.value, roomToken: 'room123', threadId: null),
@@ -134,6 +143,8 @@ void main() {
       expect(await collections.read(other), hasLength(1));
       expect(await stickers.list(owner), isEmpty);
       expect(await stickers.list(other), hasLength(1));
+      expect(await photoNotes.read(owner), isEmpty);
+      expect(await photoNotes.read(other), hasLength(1));
       final reopened = openDrafts();
       addTearDown(reopened.dispose);
       expect(await reopened.read(owner), isEmpty);

@@ -2305,6 +2305,64 @@
   "searchMessagesPreviousMatch": "Previous match",
   "searchMessagesNextMatch": "Next match",
   "unansweredReminderAlreadyAnswered": "A reply has already arrived.",
+  "photoPinsHide": "Hide pins",
+  "photoPinsShow": "Show pins",
+  "photoNotesUnread": "Unread note",
+  "photoPinsCount": "{count, plural, =1{1 pin} other{{count} pins}}",
+  "photoPinRepliesCount": "{count, plural, =0{no replies} =1{1 reply} other{{count} replies}}",
+  "photoPinTold": "{name} added pin {number} to the photo: {text}",
+  "photoReplyTold": "{name} replied to pin {number}: {text}",
+  "photoNotesTold": "{name} added {count} notes to the photo",
+  "@photoPinsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@photoPinRepliesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@photoPinTold": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "number": {
+        "type": "int"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "@photoReplyTold": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "number": {
+        "type": "int"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "@photoNotesTold": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "photoNotes": "Notes on photo",
   "photoAddPin": "Add pin",
   "photoPickPoint": "Tap a spot on the photo",

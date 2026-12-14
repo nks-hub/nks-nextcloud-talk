@@ -57,6 +57,34 @@ ChatGalleryImage? _galleryFile(
   );
 }
 
+/// The photo behind [file] as its notes need it, when it is a picture with a
+/// preview whose original can be opened.
+NotedPhoto? notedPhoto(
+  WidgetRef ref,
+  StoredAccount account,
+  String token,
+  int messageId,
+  ChatRichObjectParameter file,
+) {
+  final mime = _mimeType(file);
+  final uri = _davAttachment(account, file)?.uri;
+  final target = _photoNoteTarget(token, messageId, file);
+  if (mime == null ||
+      uri == null ||
+      target == null ||
+      _previewUri(account, file, mime) == null) {
+    return null;
+  }
+  return (
+    account: account,
+    target: target,
+    repository: ref.read(chatMediaRepositoryProvider),
+    uri: uri,
+    contentType: mime,
+    name: file.name ?? '',
+  );
+}
+
 PhotoNoteTarget? _photoNoteTarget(
   String token,
   int messageId,
@@ -217,6 +245,19 @@ final class ChatPhotoAlbumContent extends ConsumerWidget {
                         onOpenImage: () => open(index),
                       ),
                     ),
+                    if (notedPhoto(
+                          ref,
+                          account,
+                          message.roomToken.value,
+                          message.messageId,
+                          parameter,
+                        )
+                        case final photo?)
+                      PositionedDirectional(
+                        start: 6,
+                        top: 6,
+                        child: PhotoNotesBadge(photo: photo, compact: true),
+                      ),
                     if (index == visibleCount - 1 &&
                         messages.length > visibleCount)
                       PositionedDirectional(

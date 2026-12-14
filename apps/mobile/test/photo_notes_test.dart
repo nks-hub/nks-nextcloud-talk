@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +28,8 @@ void main() {
   late String version;
   late bool permitted;
   late DateTime now;
+  late Directory seen;
+  List<String>? summaries;
   int? writeError;
   setUp(() async {
     db = openTestDatabase();
@@ -44,12 +47,41 @@ void main() {
     version = 'revision-a';
     permitted = true;
     writeError = null;
+    summaries = null;
+    seen = await Directory.systemTemp.createTemp('photo-notes-seen');
     notes = [];
     calls = [];
     now = DateTime.utc(2026);
     api = HttpNextcloudApi(
       clock: () => now,
       client: MockClient((r) async {
+        if (r.url.path.endsWith('/room/rooma123/photo-notes')) {
+          (summaries ??= []).add(r.url.queryParameters['photos']!);
+          final last = notes.isEmpty
+              ? null
+              : (notes.last['replies'] as List).lastOrNull ?? notes.last;
+          return ocsResponse(200, {
+            'items': [
+              if (last != null)
+                {
+                  'messageId': 10,
+                  'fileId': 47,
+                  'version': version,
+                  'pins': notes.length,
+                  'replies': notes.fold(
+                    0,
+                    (n, pin) => n + (pin['replies'] as List).length,
+                  ),
+                  'last': {
+                    'pinId': notes.last['id'],
+                    'id': last['id'],
+                    'author': last['author'],
+                    'body': last['body'],
+                  },
+                },
+            ],
+          });
+        }
         if (!r.url.path.contains('/photo/')) return server.handle(r);
         calls.add(r);
         final base =
@@ -59,7 +91,8 @@ void main() {
         final body = r.method == 'POST'
             ? jsonDecode(r.body) as Map<String, dynamic>
             : null;
-        if ((body?['version'] ?? r.url.queryParameters['version']) != version) {
+        final asked = body?['version'] ?? r.url.queryParameters['version'];
+        if (asked != version && (body != null || asked != null)) {
           return ocsResponse(409, {});
         }
         if (body != null) {
@@ -109,28 +142,50 @@ void main() {
     api.close();
     media.close();
     await db.close();
+    try {
+      await seen.delete(recursive: true);
+    } on FileSystemException {
+      // Windows keeps a file that is still being written.
+    }
   });
-  Widget app() => ProviderScope(
+  NotedPhoto photo() => (
+    account: account,
+    target: (room: 'rooma123', message: 10, file: 47),
+    repository: media,
+    uri: Uri.parse(
+      '${account.serverUrl}/remote.php/dav/files/fixture-user/Talk/picture.png',
+    ),
+    contentType: 'image/png',
+    name: 'picture.png',
+  );
+  Widget app([Widget? child]) => ProviderScope(
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
       credentialVaultProvider.overrideWithValue(vault),
       nextcloudApiProvider.overrideWithValue(api),
+      photoNoteSeenStoreProvider.overrideWith(
+        (ref) => PhotoNoteSeenStore(directory: seen),
+      ),
     ],
     child: localizedTestApp(
-      home: Scaffold(
-        body: PhotoNotesButton(
-          account: account,
-          target: (room: 'rooma123', message: 10, file: 47),
-          repository: media,
-          uri: Uri.parse(
-            '${account.serverUrl}/remote.php/dav/files/fixture-user/Talk/picture.png',
-          ),
-          contentType: 'image/png',
-          name: 'picture.png',
-        ),
-      ),
+      home: Scaffold(body: child ?? PhotoNotesButton(photo: photo())),
     ),
   );
+  Map<String, dynamic> note(
+    String id,
+    String author,
+    String body, {
+    double x = .5,
+    List<Map<String, dynamic>> replies = const [],
+  }) => {
+    'id': id,
+    'x': x,
+    'y': .5,
+    'author': author,
+    'body': body,
+    'createdAt': 1770000000,
+    'replies': [...replies],
+  };
   Future<void> ready(WidgetTester t, Finder f) =>
       pumpUntilCondition(t, () => f.hitTestable().evaluate().isNotEmpty);
   Future<void> tap(WidgetTester t, Finder f) async {
@@ -243,6 +298,100 @@ void main() {
       await t.pump(const Duration(milliseconds: 50));
     },
   );
+  testWidgets('the badge counts pins, marks unread posts and opens the pin '
+      'the newest one is on', (t) async {
+    server.capability = ownTalkCapabilityJson(
+      features: ['chat.photoNotes', 'chat.photoNotesSummary'],
+    );
+    notes.addAll([
+      note('a', 'fixture-user', 'Too narrow'),
+      note(
+        'b',
+        'fixture-user',
+        'And here',
+        replies: [
+          {
+            'id': 'c',
+            'author': 'bob',
+            'body': 'Fixed',
+            'createdAt': 1770000100,
+          },
+        ],
+      ),
+    ]);
+    await t.pumpWidget(app(PhotoNotesBadge(photo: photo())));
+    final badge = find.byKey(const Key('photo-notes-badge-10-47'));
+    final unread = find.byKey(const Key('photo-notes-unread'));
+    await ready(t, unread);
+    expect(summaries, ['10:47']);
+    expect(
+      find.descendant(of: badge, matching: find.text('2')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: badge, matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(find.text('bob: Fixed'), findsOneWidget);
+
+    await tap(t, badge);
+    await ready(t, find.text('Fixed'));
+    expect(find.text('Pin 2'), findsOneWidget);
+    Navigator.of(t.element(find.byKey(const Key('photo-pin-surface')))).pop();
+    await t.pumpAndSettle();
+    await pumpUntilCondition(t, () => unread.evaluate().isEmpty);
+    expect(badge, findsOneWidget);
+    await pumpUntilCondition(t, () => summaries!.length > 1);
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 50));
+  });
+  testWidgets('a photo without pins has no badge, and neither has a server '
+      'that cannot count them', (t) async {
+    await t.pumpWidget(app(PhotoNotesBadge(photo: photo())));
+    await pumpUntilCondition(t, () => server.requests.isNotEmpty);
+    await t.pump(const Duration(milliseconds: 500));
+    expect(summaries, isNull);
+
+    await t.pumpWidget(const SizedBox.shrink());
+    server.capability = ownTalkCapabilityJson(
+      features: ['chat.photoNotes', 'chat.photoNotesSummary'],
+    );
+    now = now.add(api.capabilityCacheTtl);
+    await t.pumpWidget(app(PhotoNotesBadge(photo: photo())));
+    await pumpUntilCondition(t, () => summaries != null);
+    await t.pump(const Duration(milliseconds: 50));
+    expect(find.byType(InkWell), findsNothing);
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 50));
+  });
+  testWidgets('pins are drawn over the picture where they were placed', (
+    t,
+  ) async {
+    notes.addAll([
+      note('a', 'bob', 'Left', x: .25),
+      note('b', 'bob', 'Right', x: .75),
+    ]);
+    await t.pumpWidget(
+      app(
+        Center(
+          child: PhotoPinsOverlay(
+            photo: photo(),
+            child: const SizedBox(key: Key('picture'), width: 400, height: 200),
+          ),
+        ),
+      ),
+    );
+    final right = find.byKey(const Key('photo-pin-b'));
+    await ready(t, right);
+    final picture = t.getRect(find.byKey(const Key('picture')));
+    expect(picture.size, const Size(400, 200));
+    expect(t.getCenter(right), picture.topLeft + const Offset(300, 100));
+    await tap(t, right);
+    await ready(t, find.text('Right'));
+    expect(find.text('Pin 2'), findsOneWidget);
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 50));
+  });
   testWidgets('a full photo retains the typed note and original pins', (
     t,
   ) async {

@@ -204,6 +204,10 @@ final class _ChatAttachment extends ConsumerWidget {
               if (context.mounted) ref.invalidate(previewProvider);
             },
           ),
+        if (!compact)
+          if (notedPhoto(ref, account, roomToken, messageId, parameter)
+              case final photo?)
+            PhotoNotesBadge(photo: photo),
         if (previewProvider == null &&
             voiceUri == null &&
             openAttachment != null)

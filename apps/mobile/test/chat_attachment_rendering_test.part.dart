@@ -85,6 +85,51 @@ void _registerChatAttachmentRenderingTests() {
     await tester.pump(const Duration(milliseconds: 1));
   }, variant: TargetPlatformVariant.mobile());
 
+  testWidgets('a note on a photo is a line of the conversation that opens the '
+      'photo', (tester) async {
+    final preview = await _solidPreview(tester, 120, 80);
+    final wire = _layoutImageWire(100, width: 120, height: 80);
+    await _insertCachedMessage(database, wire, displayText: 'Photo');
+    const pin = '10000000-0000-4000-8000-000000000001';
+    await _insertCachedMessage(database, {
+      ..._layoutImageWire(101),
+      'messageParameters': <String, Object?>{},
+      'message': '📍 1: Too narrow',
+      'referenceId': 'owntalk-pin-$pin',
+      'parent': wire,
+    }, displayText: '📍 1: Too narrow');
+    await tester.pumpWidget(
+      app(
+        home: roomScreen(),
+        overrides: [
+          chatMediaProvider.overrideWith((ref, key) async => preview),
+          ..._PictureMenuFakes(preview.body).overrides,
+        ],
+      ),
+    );
+    final row = find.byKey(const Key('photo-note-message-101'));
+    await _pumpUntil(tester, () => row.hitTestable().evaluate().isNotEmpty);
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.textContaining(
+          'added pin 1 to the photo: Too narrow',
+          findRichText: true,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('chat-rich-content-101')), findsNothing);
+
+    await tester.tap(row);
+    await _pumpUntil(
+      tester,
+      () => find.text('Notes on photo').evaluate().isNotEmpty,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
   testWidgets('a picture cached without a usable path is read again and '
       'opens', (tester) async {
     final preview = await _solidPreview(tester, 120, 80);

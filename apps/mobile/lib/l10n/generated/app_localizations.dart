@@ -8648,6 +8648,54 @@ abstract class AppLocalizations {
   /// **'A reply has already arrived.'**
   String get unansweredReminderAlreadyAnswered;
 
+  /// No description provided for @photoPinsHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide pins'**
+  String get photoPinsHide;
+
+  /// No description provided for @photoPinsShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show pins'**
+  String get photoPinsShow;
+
+  /// No description provided for @photoNotesUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread note'**
+  String get photoNotesUnread;
+
+  /// No description provided for @photoPinsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 pin} other{{count} pins}}'**
+  String photoPinsCount(int count);
+
+  /// No description provided for @photoPinRepliesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{no replies} =1{1 reply} other{{count} replies}}'**
+  String photoPinRepliesCount(int count);
+
+  /// No description provided for @photoPinTold.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} added pin {number} to the photo: {text}'**
+  String photoPinTold(String name, int number, String text);
+
+  /// No description provided for @photoReplyTold.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} replied to pin {number}: {text}'**
+  String photoReplyTold(String name, int number, String text);
+
+  /// No description provided for @photoNotesTold.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} added {count} notes to the photo'**
+  String photoNotesTold(String name, int count);
+
   /// No description provided for @photoNotes.
   ///
   /// In en, this message translates to:
