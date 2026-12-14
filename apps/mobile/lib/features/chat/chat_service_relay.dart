@@ -327,8 +327,17 @@ extension _ChatServiceRelay on ChatService {
   /// render the FULL path. Only the relay does not. So a payload with an
   /// attachment is fetched instead of merged; text, which is everything else,
   /// still costs no request at all.
-  bool _carriesFile(ChatMessage message) => message.messageParameters.values
-      .any((parameter) => parameter.type == 'file');
+  ///
+  /// The quoted message counts too. The cache refreshes a thread's root from
+  /// the copy its reply brings, so a text reply to a photo would write the
+  /// share's path over the good one.
+  bool _carriesFile(ChatMessage message) {
+    final parent = message.parent;
+    return message.messageParameters.values.any(
+          (parameter) => parameter.type == 'file',
+        ) ||
+        (parent is ChatFullParent && _carriesFile(parent.message));
+  }
 
   /// The long poll's stand-down. While a trusted relay covers this room's
   /// root scope, the poll waits on the relay instead of holding an HTTP

@@ -53,7 +53,7 @@ typedef AttachmentUriRepair =
       required String roomToken,
       required int messageId,
       required int index,
-      required Uri failedUri,
+      required Uri? failedUri,
     });
 
 final attachmentUriRepairProvider = Provider<AttachmentUriRepair>((ref) {
@@ -62,7 +62,7 @@ final attachmentUriRepairProvider = Provider<AttachmentUriRepair>((ref) {
     required String roomToken,
     required int messageId,
     required int index,
-    required Uri failedUri,
+    required Uri? failedUri,
   }) => repairAttachmentUri(
     ref,
     account: account,

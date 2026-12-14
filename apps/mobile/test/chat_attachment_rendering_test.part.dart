@@ -85,8 +85,72 @@ void _registerChatAttachmentRenderingTests() {
     await tester.pump(const Duration(milliseconds: 1));
   }, variant: TargetPlatformVariant.mobile());
 
-  testWidgets('a right click on a picture on desktop leads with the picture '
-      'commands and runs the existing actions', (tester) async {
+  testWidgets('a picture cached without a usable path is read again and '
+      'opens', (tester) async {
+    final preview = await _solidPreview(tester, 120, 80);
+    final wire = _layoutImageWire(100, width: 120, height: 80);
+    ((wire['messageParameters']! as Map)['file'] as Map)['path'] = '/image.png';
+    await _insertCachedMessage(database, wire, displayText: 'Photo');
+    Uri? repaired;
+    final reads = <int>[];
+    await tester.pumpWidget(
+      app(
+        home: roomScreen(),
+        overrides: [
+          chatMediaProvider.overrideWith((ref, key) async => preview),
+          ..._PictureMenuFakes(preview.body).overrides,
+          attachmentUriRepairProvider.overrideWithValue(({
+            required account,
+            required roomToken,
+            required messageId,
+            required index,
+            required failedUri,
+          }) async {
+            expect(failedUri, isNull);
+            reads.add(messageId);
+            return repaired;
+          }),
+        ],
+      ),
+    );
+    final image = find.byKey(const Key('chat-image-100-0'));
+    await _pumpUntil(
+      tester,
+      () =>
+          image.hitTestable().evaluate().isNotEmpty &&
+          find.byKey(const Key('chat-image-loading-100-0')).evaluate().isEmpty,
+    );
+
+    await tester.tap(image);
+    await tester.pumpAndSettle();
+    expect(reads, [100]);
+    expect(
+      find.text('The attachment could not be downloaded.'),
+      findsOneWidget,
+    );
+    ScaffoldMessenger.of(tester.element(image)).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    repaired = Uri.parse(
+      'https://cloud.example.invalid/remote.php/dav/files/alice/Talk/image.png',
+    );
+    await tester.tap(image);
+    await _pumpUntil(
+      tester,
+      () => find
+          .byKey(const Key('authenticated-image-close'))
+          .hitTestable()
+          .evaluate()
+          .isNotEmpty,
+    );
+    expect(reads, [100, 100]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('a right click on a picture on desktop leads with reply, then '
+      'the picture commands, and runs the existing actions', (tester) async {
     final preview = await _solidPreview(tester, 120, 80);
     await _insertCachedMessage(
       database,

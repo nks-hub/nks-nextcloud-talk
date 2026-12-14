@@ -77,22 +77,48 @@ final class _ChatAttachment extends ConsumerWidget {
       index: index,
     );
     final Future<void> Function()? openImage =
-        fullScreenPreviewUri == null || originalUri == null || mimeType == null
+        fullScreenPreviewUri == null || mimeType == null
         ? null
-        : () => showAuthenticatedImageViewer(
-            context,
-            account: account,
-            previewUri: fullScreenPreviewUri,
-            smallerPreviewUri: previewUri,
-            originalUri: originalUri,
-            originalContentType: mimeType,
-            imageName: name,
-            noteTarget: _photoNoteTarget(roomToken, messageId, parameter),
-            repository: ref.read(chatMediaRepositoryProvider),
-            openAppSettings: () => ref.read(appSettingsOpenerProvider).open(),
-            onOpenFile: openFile == null ? null : () => unawaited(openFile()),
-            onForward: _forwardFileAction(context, parameter),
-          );
+        : () async {
+            // Without a usable path the preview still shows, so the message is
+            // read again for it instead of leaving a picture that ignores taps.
+            final address =
+                originalUri ??
+                await _repairedAttachmentUri(
+                  ref,
+                  account: account,
+                  roomToken: roomToken,
+                  messageId: messageId,
+                  index: index,
+                  failedUri: null,
+                );
+            if (!context.mounted) return;
+            if (address == null) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(strings.attachmentDownloadFailed),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+              return;
+            }
+            await showAuthenticatedImageViewer(
+              context,
+              account: account,
+              previewUri: fullScreenPreviewUri,
+              smallerPreviewUri: previewUri,
+              originalUri: address,
+              originalContentType: mimeType,
+              imageName: name,
+              noteTarget: _photoNoteTarget(roomToken, messageId, parameter),
+              repository: ref.read(chatMediaRepositoryProvider),
+              openAppSettings: () => ref.read(appSettingsOpenerProvider).open(),
+              onOpenFile: openFile == null ? null : () => unawaited(openFile()),
+              onForward: originalUri == null
+                  ? null
+                  : _forwardFileAction(context, parameter),
+            );
+          };
     final providedOpenImage = onOpenImage;
     final Future<void> Function()? openAttachment = onOpenImage != null
         ? () async => providedOpenImage!()
@@ -650,7 +676,7 @@ Future<Uri?> _repairedAttachmentUri(
   required String roomToken,
   required int messageId,
   required int index,
-  required Uri failedUri,
+  required Uri? failedUri,
 }) => ref.read(attachmentUriRepairProvider)(
   account: account,
   roomToken: roomToken,
@@ -667,7 +693,7 @@ Future<Uri?> repairAttachmentUri(
   required String roomToken,
   required int messageId,
   required int index,
-  required Uri failedUri,
+  required Uri? failedUri,
 }) async {
   try {
     final refreshed = await ref

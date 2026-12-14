@@ -202,6 +202,51 @@ extension _ChatServiceRelayCases on _ChatServiceIntegrationSuite {
       expect(relay.isTrusted, isTrue);
     });
 
+    test('a relayed reply leaves the path of the photo it quotes', () async {
+      // The reply itself is text, but the relay sends a copy of the quoted
+      // message with it, and that copy has the share's path too. Merged as a
+      // thread root it replaced the good row, and the photo stopped opening.
+      final server = _RelayFakeServer(<int>[110, 111])..fileMessages.add(111);
+      final api = HttpNextcloudApi(client: MockClient(server.handle));
+      addTearDown(api.close);
+      final service = ChatService(
+        accounts: accounts,
+        chat: chat,
+        credentials: credentials,
+        api: api,
+      );
+      await service.syncRoom(accountId: 'account-a', roomToken: 'rooma123');
+      expect(await _filePathOf(111), _servedFilePath);
+      final relay = service.bindRelay(
+        accountId: 'account-a',
+        roomToken: 'rooma123',
+      )..activate(1);
+      addTearDown(relay.close);
+      await _waitForChatCondition(() => relay.isTrusted);
+
+      server.messages.add(112);
+      server.replies[112] = 111;
+      relay.receive(1, <String, Object?>{
+        'comments': <Object?>[
+          _relayComment(
+            112,
+            replyTo: 111,
+            quotedFilePath: '/voice-message.m4a',
+          ),
+        ],
+      });
+      await _settle();
+      await _waitForChatCondition(() => relay.isTrusted);
+
+      final reply = await chat.getMessage(
+        accountId: 'account-a',
+        roomToken: 'rooma123',
+        messageId: 112,
+      );
+      expect(reply, isNotNull);
+      expect(await _filePathOf(111), _servedFilePath);
+    });
+
     for (final payloadKind in ['attachment', 'refresh', 'invalid room']) {
       test(
         'queued relay text cannot skip $payloadKind awaiting HTTP',
@@ -424,7 +469,16 @@ Map<String, Object?> _relayComment(
   int id, {
   String roomToken = 'rooma123',
   String? filePath,
+  int? replyTo,
+  String? quotedFilePath,
 }) => <String, Object?>{
+  if (replyTo != null) ...{
+    'threadId': replyTo,
+    'parent': {
+      ..._relayComment(replyTo, roomToken: roomToken, filePath: quotedFilePath),
+      'threadId': replyTo,
+    },
+  },
   'id': id,
   'token': roomToken,
   'actorType': 'users',
@@ -469,6 +523,9 @@ final class _RelayFakeServer {
   /// Ids the endpoint answers with a file rich object, always carrying the
   /// path as the user's own tree has it.
   final Set<int> fileMessages = <int>{};
+
+  /// Replies the endpoint answers with the message they quote.
+  final Map<int, int> replies = <int, int>{};
 
   int futureRequests = 0;
 
@@ -519,6 +576,10 @@ final class _RelayFakeServer {
               (id) => _relayComment(
                 id,
                 filePath: fileMessages.contains(id) ? _servedFilePath : null,
+                replyTo: replies[id],
+                quotedFilePath: fileMessages.contains(replies[id])
+                    ? _servedFilePath
+                    : null,
               ),
             )
             .toList(growable: false),

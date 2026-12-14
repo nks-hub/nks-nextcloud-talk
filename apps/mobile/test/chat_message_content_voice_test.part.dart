@@ -168,5 +168,5 @@ Future<Uri?> _unchangedVoiceUri({
   required String roomToken,
   required int messageId,
   required int index,
-  required Uri failedUri,
+  required Uri? failedUri,
 }) async => null;
