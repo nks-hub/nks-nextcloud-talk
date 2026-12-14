@@ -10,11 +10,18 @@ extension _ChatRepositoryMutations on ChatRepository {
     if (updates.isEmpty) {
       return;
     }
+    final quoting = await _withCachedQuotes(accountId, {
+      for (final MapEntry(:key, :value) in updates.entries)
+        if (!value.deleted.value) key: value.rawJson.value,
+    });
     await _database.batch((batch) {
       for (final MapEntry(key: key, value: companion) in updates.entries) {
+        final rawJson = quoting[key];
         batch.update(
           _database.cachedChatMessages,
-          companion,
+          rawJson == null
+              ? companion
+              : companion.copyWith(rawJson: Value(rawJson)),
           where: (row) =>
               row.accountId.equals(accountId) &
               row.roomToken.equals(key.roomToken) &
@@ -24,6 +31,42 @@ extension _ChatRepositoryMutations on ChatRepository {
     });
   }
 
+  /// Talk sends the new state of an edited reply without the message it quotes.
+  /// Returns the edited [messages] that were quoting one, with that quote.
+  Future<Map<_ChatMessageKey, String>> _withCachedQuotes(
+    String accountId,
+    Map<_ChatMessageKey, String> messages,
+  ) async {
+    final edited = <_ChatMessageKey, Map<String, Object?>>{
+      for (final MapEntry(:key, :value) in messages.entries)
+        key: jsonDecode(value) as Map<String, Object?>,
+    }..removeWhere((_, wire) => wire['parent'] != null);
+    final byRoom = <String, List<int>>{};
+    for (final key in edited.keys) {
+      byRoom.putIfAbsent(key.roomToken, () => []).add(key.messageId);
+    }
+    final result = <_ChatMessageKey, String>{};
+    for (final MapEntry(key: roomToken, value: ids) in byRoom.entries) {
+      for (var offset = 0; offset < ids.length; offset += 100) {
+        final rows =
+            await (_database.select(_database.cachedChatMessages)..where(
+                  (row) =>
+                      row.accountId.equals(accountId) &
+                      row.roomToken.equals(roomToken) &
+                      row.messageId.isIn(ids.skip(offset).take(100)),
+                ))
+                .get();
+        for (final row in rows) {
+          final quote = (jsonDecode(row.rawJson) as Map)['parent'];
+          if (quote == null) continue;
+          final key = (roomToken: roomToken, messageId: row.messageId);
+          result[key] = jsonEncode({...edited[key]!, 'parent': quote});
+        }
+      }
+    }
+    return result;
+  }
+
   Future<void> _applyMessageMutation({
     required String accountId,
     required ServerBase server,
@@ -31,6 +74,14 @@ extension _ChatRepositoryMutations on ChatRepository {
   }) {
     return _database.transaction(() async {
       final displayText = _displayText(server, message);
+      final key = (
+        roomToken: message.roomToken.value,
+        messageId: message.messageId,
+      );
+      final rawJson = jsonEncode(message.wire);
+      final quoting = message.deleted
+          ? const <_ChatMessageKey, String>{}
+          : await _withCachedQuotes(accountId, {key: rawJson});
       await _database
           .into(_database.cachedChatMessages)
           .insertOnConflictUpdate(
@@ -48,7 +99,7 @@ extension _ChatRepositoryMutations on ChatRepository {
               displayText: displayText,
               deleted: message.deleted,
               threadId: Value(message.threadId),
-              rawJson: jsonEncode(message.wire),
+              rawJson: quoting[key] ?? rawJson,
             ),
           );
       await _projectMutationIntoCachedParents(

@@ -251,6 +251,58 @@ void main() {
       'Edited without original',
     );
   });
+
+  // Talk sends the new state of an edited reply without the quoted message.
+  for (final own in [false, true]) {
+    test(
+      '${own ? 'an own' : 'a received'} edit keeps the quote of a reply',
+      () async {
+        final quoted = _messageWire(id: 20, message: 'Quoted');
+        final reply = _messageWire(id: 21, message: 'Reply')
+          ..['parent'] = quoted;
+        await database.batch((batch) {
+          batch
+            ..insert(database.cachedChatMessages, _messageCompanion(quoted))
+            ..insert(database.cachedChatMessages, _messageCompanion(reply));
+        });
+        final edited = _messageWire(id: 21, message: 'Edited reply');
+        if (own) {
+          await repository.applyMessageMutation(
+            accountId: 'account-a',
+            server: ServerBase.parse('https://cloud.example.invalid'),
+            message: ChatMessage.fromJson(edited),
+          );
+        } else {
+          await repository.applyChatGetResponse(
+            _futureResponse(
+              requestId: 'edited-reply',
+              lastGiven: 30,
+              messages: [
+                _messageWire(id: 30, message: '{actor} edited a message')
+                  ..['systemMessage'] = 'message_edited'
+                  ..['messageType'] = 'system'
+                  ..['parent'] = edited,
+              ],
+            ),
+          );
+        }
+
+        final row = await (database.select(
+          database.cachedChatMessages,
+        )..where((row) => row.messageId.equals(21))).getSingle();
+        final stored = ChatMessage.fromJson(jsonDecode(row.rawJson));
+        expect(stored.message, 'Edited reply');
+        expect(
+          stored.parent,
+          isA<ChatFullParent>().having(
+            (parent) => parent.message.message,
+            'quoted message',
+            'Quoted',
+          ),
+        );
+      },
+    );
+  }
 }
 
 ChatGetResponse _mutationPageResponse(int count) {

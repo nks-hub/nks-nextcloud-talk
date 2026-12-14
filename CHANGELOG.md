@@ -13,6 +13,7 @@ Builds 1 and 3 came into being before the closed testing on Play and went only t
 - A photo with notes shows it in the conversation: the number of pins and replies, the newest note and a dot while it is unread. A tap opens that note. In an album the numbers are on the photo they belong to.
 - Pins are drawn over the photo when you open it, and you can hide them.
 - A new pin or reply appears as a line in the conversation and opens the photo at that pin. People on the web and in other Talk apps get it as a message quoting the photo. This and the numbers need OwnTalk Extensions 0.11 on the server.
+- An edited reply keeps the message it quotes.
 - A photo no longer stops opening after somebody replies to it. Photos that already did are repaired when you tap them.
 - In the message menu, reply and reaction come first, stickers are near the end and deleting is last.
 
