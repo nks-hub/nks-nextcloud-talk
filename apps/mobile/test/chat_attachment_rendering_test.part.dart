@@ -158,6 +158,7 @@ void _registerChatAttachmentRenderingTests() {
       displayText: 'Photo',
     );
     final fakes = _PictureMenuFakes(preview.body);
+    final createSticker = find.byKey(const Key('create-sticker-from-message'));
     await tester.pumpWidget(
       app(
         home: roomScreen(),
@@ -183,14 +184,15 @@ void _registerChatAttachmentRenderingTests() {
 
     await _rightClick(tester, tester.getCenter(image));
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.byType(PopupMenuDivider), findsOneWidget);
+    expect(find.byType(PopupMenuDivider), findsNWidgets(2));
     final order = [
+      'reply',
       'copy-image',
       'save-image',
       'open-image',
       'open-file',
       'forward',
-      'reply',
+      'copy',
     ];
     for (final name in order) {
       expect(action(name), findsOneWidget, reason: name);
@@ -202,6 +204,10 @@ void _registerChatAttachmentRenderingTests() {
         reason: '${order[index - 1]} comes before ${order[index]}',
       );
     }
+    expect(
+      tester.getTopLeft(action('copy')).dy,
+      lessThan(tester.getTopLeft(createSticker).dy),
+    );
 
     await tester.tap(action('copy-image'));
     await _pumpUntil(tester, () => fakes.clipboard.copied.isNotEmpty);
@@ -253,6 +259,14 @@ void _registerChatAttachmentRenderingTests() {
       tester.getTopLeft(action('reply')).dy,
       lessThan(tester.getTopLeft(action('forward')).dy),
       reason: 'forward stays among the message actions',
+    );
+    expect(
+      tester.getTopLeft(action('reply')).dy,
+      lessThan(tester.getTopLeft(action('copy-image')).dy),
+    );
+    expect(
+      tester.getTopLeft(action('forward')).dy,
+      lessThan(tester.getTopLeft(createSticker).dy),
     );
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();

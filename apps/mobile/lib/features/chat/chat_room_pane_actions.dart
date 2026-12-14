@@ -32,8 +32,28 @@ extension _ChatRoomPaneActions on _ChatRoomPaneState {
     final canForward =
         forwardFilePath != null ||
         (copyText.isNotEmpty && _forwardableAsText(parsed));
+    // What people reach for most comes first, deleting comes last.
+    final lead = <ChatContextMenuEntry>[
+      if (canReply)
+        ChatContextMenuEntry(
+          key: const Key('message-action-reply'),
+          icon: Icons.reply_rounded,
+          label: strings.messageActionReply,
+          onSelected: () {
+            _startReply(message);
+          },
+        ),
+      if (canReact)
+        ChatContextMenuEntry(
+          key: const Key('message-action-react'),
+          icon: Icons.add_reaction_outlined,
+          label: strings.messageActionReact,
+          onSelected: () {
+            unawaited(_openReactionPicker(message));
+          },
+        ),
+    ];
     final entries = <ChatContextMenuEntry>[
-      ..._stickerActions(message, parsed),
       if (image != null && imageClipboardSupported)
         ChatContextMenuEntry(
           key: const Key('message-action-copy-image'),
@@ -49,15 +69,6 @@ extension _ChatRoomPaneActions on _ChatRoomPaneState {
             ),
           ),
         ),
-      if (canReply)
-        ChatContextMenuEntry(
-          key: const Key('message-action-reply'),
-          icon: Icons.reply_rounded,
-          label: strings.messageActionReply,
-          onSelected: () {
-            _startReply(message);
-          },
-        ),
       if (copyText.isNotEmpty)
         ChatContextMenuEntry(
           key: const Key('message-action-copy'),
@@ -65,6 +76,24 @@ extension _ChatRoomPaneActions on _ChatRoomPaneState {
           label: strings.messageActionCopy,
           onSelected: () {
             unawaited(_copyMessageText(copyText));
+          },
+        ),
+      if (canForward)
+        ChatContextMenuEntry(
+          key: const Key('message-action-forward'),
+          icon: Icons.forward_rounded,
+          label: strings.messageActionForward,
+          onSelected: () {
+            unawaited(_forwardMessage(copyText, filePath: forwardFilePath));
+          },
+        ),
+      if (canEdit)
+        ChatContextMenuEntry(
+          key: const Key('message-action-edit'),
+          icon: Icons.edit_outlined,
+          label: strings.messageActionEdit,
+          onSelected: () {
+            unawaited(_startEditMessage(message, parsed));
           },
         ),
       if (canPrivateReply)
@@ -76,14 +105,55 @@ extension _ChatRoomPaneActions on _ChatRoomPaneState {
             unawaited(_startPrivateReply(message));
           },
         ),
-      if (canForward)
+      if (canTranslate && parsed != null)
         ChatContextMenuEntry(
-          key: const Key('message-action-forward'),
-          icon: Icons.forward_rounded,
-          label: strings.messageActionForward,
+          key: const Key('message-action-translate'),
+          icon: Icons.translate_outlined,
+          label: strings.messageActionTranslate,
           onSelected: () {
-            unawaited(_forwardMessage(copyText, filePath: forwardFilePath));
+            unawaited(_openTranslation(parsed));
           },
+        ),
+      if (canPin && !isPinned)
+        ChatContextMenuEntry(
+          key: const Key('message-action-pin'),
+          icon: Icons.push_pin_outlined,
+          label: strings.messageActionPin,
+          onSelected: () {
+            unawaited(_pinMessageWithExpiry(message));
+          },
+        ),
+      if (canPin && isPinned)
+        ChatContextMenuEntry(
+          key: const Key('message-action-unpin'),
+          icon: Icons.push_pin_rounded,
+          label: strings.messageActionUnpin,
+          onSelected: () {
+            unawaited(_unpinMessage(message));
+          },
+        ),
+      if (canRemind)
+        ChatContextMenuEntry(
+          key: const Key('message-action-remind'),
+          icon: Icons.alarm_add_outlined,
+          label: strings.messageActionRemind,
+          onSelected: () {
+            unawaited(_openReminder(message));
+          },
+        ),
+      if (message.actorType == 'users' &&
+          message.actorId == widget.account.loginName &&
+          (widget.conversation.roomType == _oneToOneRoomType ||
+              widget.threadId != null ||
+              parsed?.isThread == true) &&
+          _offersRoomTool(RoomMessageTool.followup) &&
+          message.systemMessage.isEmpty)
+        ChatContextMenuEntry(
+          key: const Key('message-unanswered-reminder'),
+          icon: Icons.notification_add_outlined,
+          label: strings.unansweredReminder,
+          onSelected: () =>
+              unawaited(_openConditionalReminder(message, parsed)),
         ),
       if (message.messageId > 0 &&
           !message.deleted &&
@@ -122,24 +192,7 @@ extension _ChatRoomPaneActions on _ChatRoomPaneState {
             );
           },
         ),
-      if (canEdit)
-        ChatContextMenuEntry(
-          key: const Key('message-action-edit'),
-          icon: Icons.edit_outlined,
-          label: strings.messageActionEdit,
-          onSelected: () {
-            unawaited(_startEditMessage(message, parsed));
-          },
-        ),
-      if (canTranslate && parsed != null)
-        ChatContextMenuEntry(
-          key: const Key('message-action-translate'),
-          icon: Icons.translate_outlined,
-          label: strings.messageActionTranslate,
-          onSelected: () {
-            unawaited(_openTranslation(parsed));
-          },
-        ),
+      ..._stickerActions(message, parsed),
       if (canDelete)
         ChatContextMenuEntry(
           key: const Key('message-action-delete'),
@@ -149,70 +202,21 @@ extension _ChatRoomPaneActions on _ChatRoomPaneState {
             unawaited(_confirmDeleteMessage(message));
           },
         ),
-      if (canReact)
-        ChatContextMenuEntry(
-          key: const Key('message-action-react'),
-          icon: Icons.add_reaction_outlined,
-          label: strings.messageActionReact,
-          onSelected: () {
-            unawaited(_openReactionPicker(message));
-          },
-        ),
-      if (canPin && !isPinned)
-        ChatContextMenuEntry(
-          key: const Key('message-action-pin'),
-          icon: Icons.push_pin_outlined,
-          label: strings.messageActionPin,
-          onSelected: () {
-            unawaited(_pinMessageWithExpiry(message));
-          },
-        ),
-      if (canPin && isPinned)
-        ChatContextMenuEntry(
-          key: const Key('message-action-unpin'),
-          icon: Icons.push_pin_rounded,
-          label: strings.messageActionUnpin,
-          onSelected: () {
-            unawaited(_unpinMessage(message));
-          },
-        ),
-      if (message.actorType == 'users' &&
-          message.actorId == widget.account.loginName &&
-          (widget.conversation.roomType == _oneToOneRoomType ||
-              widget.threadId != null ||
-              parsed?.isThread == true) &&
-          _offersRoomTool(RoomMessageTool.followup) &&
-          message.systemMessage.isEmpty)
-        ChatContextMenuEntry(
-          key: const Key('message-unanswered-reminder'),
-          icon: Icons.notification_add_outlined,
-          label: strings.unansweredReminder,
-          onSelected: () =>
-              unawaited(_openConditionalReminder(message, parsed)),
-        ),
-      if (canRemind)
-        ChatContextMenuEntry(
-          key: const Key('message-action-remind'),
-          icon: Icons.alarm_add_outlined,
-          label: strings.messageActionRemind,
-          onSelected: () {
-            unawaited(_openReminder(message));
-          },
-        ),
     ];
-    // A right click shows the same actions as a menu at the pointer, led by
-    // what was clicked: the selected text, a link or a picture.
+    // A right click shows the same actions as a menu at the pointer. What was
+    // clicked, a link or a picture, gets its own group below the reply.
     final click = _contextMenu.take();
     if (click != null) {
       final selection = _selectedText;
       // On a picture its own copy stands in for the message's, and forward
       // joins the picture's commands at the top.
-      final forward = click.picture
+      final picture = click.picture && click.entries.isNotEmpty;
+      final forward = picture
           ? entries.where(
               (entry) => entry.key == const Key('message-action-forward'),
             )
           : const <ChatContextMenuEntry>[];
-      final rest = click.picture
+      final rest = picture
           ? entries.where(
               (entry) =>
                   entry.key != const Key('message-action-copy-image') &&
@@ -232,10 +236,13 @@ extension _ChatRoomPaneActions on _ChatRoomPaneState {
                   label: strings.copySelection,
                   onSelected: () => unawaited(_copyMessageText(selection)),
                 ),
-              ...click.entries,
-              ...forward,
+              ...lead,
+              if (click.entries.isEmpty) ...rest,
             ],
-            rest.toList(),
+            if (click.entries.isNotEmpty) ...[
+              [...click.entries, ...forward],
+              rest.toList(),
+            ],
           ],
         ),
       );
@@ -249,7 +256,7 @@ extension _ChatRoomPaneActions on _ChatRoomPaneState {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final entry in entries)
+                for (final entry in [...lead, ...entries])
                   ListTile(
                     key: entry.key,
                     leading: Icon(entry.icon),

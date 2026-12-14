@@ -80,7 +80,7 @@ void _registerImageContextMenuMatrixTests() {
                 reason: name,
               );
             }
-            expect(find.byType(PopupMenuDivider), findsOneWidget);
+            expect(find.byType(PopupMenuDivider), findsNWidgets(2));
 
             await tester.tap(
               find.byKey(const Key('message-action-save-image')),
