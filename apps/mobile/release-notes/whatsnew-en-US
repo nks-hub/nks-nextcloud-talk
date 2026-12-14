@@ -1,1 +1,1 @@
-Message previews work again on iPhone, iPad and Mac after the upgrade to Nextcloud 35. You can reply or mark a message as read from the notification. Sensitive conversations still hide the message text.
+Notes on a photo now show in the conversation: how many there are, the newest one and whether you have read it. A new pin or reply appears as a line in the chat, and a tap opens that spot on the photo. Photos no longer stop opening after somebody replies to them. Reply and reaction are now at the top of the message menu.

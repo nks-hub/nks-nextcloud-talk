@@ -8,6 +8,14 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## 1.4.0 (140) - 15 December 2026
+
+- A photo with notes shows it in the conversation: the number of pins and replies, the newest note and a dot while it is unread. A tap opens that note. In an album the numbers are on the photo they belong to.
+- Pins are drawn over the photo when you open it, and you can hide them.
+- A new pin or reply appears as a line in the conversation and opens the photo at that pin. People on the web and in other Talk apps get it as a message quoting the photo. This and the numbers need OwnTalk Extensions 0.11 on the server.
+- A photo no longer stops opening after somebody replies to it. Photos that already did are repaired when you tap them.
+- In the message menu, reply and reaction come first, stickers are near the end and deleting is last.
+
 ## 1.3.6 (138) - 13 December 2026
 
 - On iOS and macOS, message previews work again with Nextcloud 35. Notifications can show the message text and offer Reply and Mark as Read. Sensitive conversations still hide the text.
