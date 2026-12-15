@@ -278,6 +278,11 @@
   "threadManagementOpenUnavailable": "Vlákno se nepodařilo otevřít z ověřené odpovědi serveru.",
   "edited": "upraveno",
   "attachment": "Příloha",
+  "attachmentPreviewAction": "Náhled",
+  "attachmentOpenAction": "Otevřít",
+  "attachmentSaveAction": "Uložit",
+  "attachmentShareAction": "Sdílet",
+  "previewAttachment": "Zobrazit náhled přílohy",
   "openAttachment": "Otevřít přílohu",
   "openLocation": "Otevřít polohu: {name}",
   "@openLocation": {

@@ -874,6 +874,21 @@ class AppLocalizationsCs extends AppLocalizations {
   String get attachment => 'Příloha';
 
   @override
+  String get attachmentPreviewAction => 'Náhled';
+
+  @override
+  String get attachmentOpenAction => 'Otevřít';
+
+  @override
+  String get attachmentSaveAction => 'Uložit';
+
+  @override
+  String get attachmentShareAction => 'Sdílet';
+
+  @override
+  String get previewAttachment => 'Zobrazit náhled přílohy';
+
+  @override
   String get openAttachment => 'Otevřít přílohu';
 
   @override

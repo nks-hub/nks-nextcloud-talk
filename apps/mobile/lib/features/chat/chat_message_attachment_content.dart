@@ -25,7 +25,6 @@ final class _ChatAttachment extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final name = (parameter.name ?? '').trim().isEmpty
         ? strings.attachment
         : parameter.name!.trim();
@@ -210,78 +209,26 @@ final class _ChatAttachment extends ConsumerWidget {
             PhotoNotesBadge(photo: photo),
         if (previewProvider == null &&
             voiceUri == null &&
+            originalUri != null &&
+            mimeType != null &&
             openAttachment != null)
-          Material(
-            color: scheme.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(10),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        contact
-                            ? Icons.contact_page_outlined
-                            : mimeType?.startsWith('image/') == true
-                            ? Icons.image_rounded
-                            : Icons.insert_drive_file_rounded,
-                        color: scheme.primary,
-                      ),
-                      if (contact) ...[
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            strings.contactAttachment,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: scheme.primary),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  _ChatAttachmentActions(
-                    key: ValueKey('${account.id}-$messageId-$index-actions'),
-                    messageId: messageId,
-                    index: index,
-                    contact: contact,
-                    name: name,
-                    openLabel: strings.openAttachment,
-                    saveLabel: strings.saveAttachment,
-                    shareLabel: strings.shareAttachment,
-                    openSemanticsLabel: contact
-                        ? strings.openContact(name)
-                        : '${strings.openAttachment}: $name',
-                    open: openAttachment,
-                    save: () => _exportDownloadedAttachment(
-                      context,
-                      ref,
-                      action: _ChatAttachmentMenuAction.save,
-                      account: account,
-                      uri: originalUri!,
-                      fileName: name,
-                      contentType: mimeType!,
-                      expectedBytes: _attachmentExpectedBytes(parameter),
-                    ),
-                    share: () => _exportDownloadedAttachment(
-                      context,
-                      ref,
-                      action: _ChatAttachmentMenuAction.share,
-                      account: account,
-                      uri: originalUri!,
-                      fileName: name,
-                      contentType: mimeType!,
-                      expectedBytes: _attachmentExpectedBytes(parameter),
-                    ),
-                  ),
-                ],
-              ),
+          _ChatAttachmentActions(
+            key: ValueKey((account.id, messageId, index, originalUri)),
+            messageId: messageId,
+            index: index,
+            contact: contact,
+            name: name,
+            mimeType: mimeType,
+            open: openAttachment,
+            export: (action) => _exportDownloadedAttachment(
+              context,
+              ref,
+              action: action,
+              account: account,
+              uri: originalUri,
+              fileName: name,
+              contentType: mimeType,
+              expectedBytes: _attachmentExpectedBytes(parameter),
             ),
           ),
       ],
@@ -291,133 +238,6 @@ final class _ChatAttachment extends ConsumerWidget {
 
 enum _ChatAttachmentMenuAction { save, share }
 
-final class _ChatAttachmentActions extends StatefulWidget {
-  const _ChatAttachmentActions({
-    super.key,
-    required this.messageId,
-    required this.index,
-    required this.contact,
-    required this.name,
-    required this.openLabel,
-    required this.saveLabel,
-    required this.shareLabel,
-    required this.openSemanticsLabel,
-    required this.open,
-    required this.save,
-    required this.share,
-  });
-
-  final int messageId;
-  final int index;
-  final bool contact;
-  final String name;
-  final String openLabel;
-  final String saveLabel;
-  final String shareLabel;
-  final String openSemanticsLabel;
-  final Future<void> Function() open;
-  final Future<void> Function() save;
-  final Future<void> Function() share;
-
-  @override
-  State<_ChatAttachmentActions> createState() => _ChatAttachmentActionsState();
-}
-
-final class _ChatAttachmentActionsState extends State<_ChatAttachmentActions> {
-  bool _running = false;
-
-  void _run(Future<void> Function() action) {
-    if (_running) return;
-    setState(() => _running = true);
-    unawaited(_finish(action));
-  }
-
-  Future<void> _finish(Future<void> Function() action) async {
-    try {
-      await action();
-    } finally {
-      if (mounted) setState(() => _running = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    VoidCallback? run(Future<void> Function() action) =>
-        _running ? null : () => _run(action);
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _attachmentAction(
-          key: Key(
-            'chat-attachment-open-action-${widget.messageId}-${widget.index}',
-          ),
-          semanticsKey: Key(
-            widget.contact
-                ? 'chat-open-contact-${widget.messageId}-${widget.index}'
-                : 'chat-open-attachment-${widget.messageId}-${widget.index}',
-          ),
-          icon: Icons.open_in_new_rounded,
-          label: widget.openLabel,
-          semanticsLabel: widget.openSemanticsLabel,
-          onTap: run(widget.open),
-        ),
-        _attachmentAction(
-          key: Key(
-            'chat-attachment-save-action-${widget.messageId}-${widget.index}',
-          ),
-          icon: Icons.save_alt_rounded,
-          label: widget.saveLabel,
-          semanticsLabel: '${widget.saveLabel}: ${widget.name}',
-          onTap: run(widget.save),
-        ),
-        _attachmentAction(
-          key: Key(
-            'chat-attachment-share-action-${widget.messageId}-${widget.index}',
-          ),
-          icon: Icons.share_rounded,
-          label: widget.shareLabel,
-          semanticsLabel: '${widget.shareLabel}: ${widget.name}',
-          onTap: run(widget.share),
-        ),
-      ],
-    );
-  }
-}
-
-Widget _attachmentAction({
-  required Key key,
-  Key? semanticsKey,
-  required IconData icon,
-  required String label,
-  required String semanticsLabel,
-  required VoidCallback? onTap,
-}) {
-  return SizedBox.square(
-    key: key,
-    dimension: 48,
-    child: Tooltip(
-      message: label,
-      child: Semantics(
-        key: semanticsKey,
-        button: true,
-        enabled: onTap != null,
-        label: semanticsLabel,
-        onTap: onTap,
-        child: ExcludeSemantics(
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(8),
-            child: Center(child: Icon(icon, size: 20)),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// Files web page and would answer with HTML, so it must not be downloaded.
 final class _DavAttachment {
   const _DavAttachment({required this.uri, required this.vCardPath});
 

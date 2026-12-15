@@ -872,6 +872,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachment => 'Attachment';
 
   @override
+  String get attachmentPreviewAction => 'Preview';
+
+  @override
+  String get attachmentOpenAction => 'Open';
+
+  @override
+  String get attachmentSaveAction => 'Save';
+
+  @override
+  String get attachmentShareAction => 'Share';
+
+  @override
+  String get previewAttachment => 'Preview attachment';
+
+  @override
   String get openAttachment => 'Open attachment';
 
   @override

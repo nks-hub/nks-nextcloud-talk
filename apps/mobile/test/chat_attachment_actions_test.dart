@@ -56,6 +56,76 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('button edges and gaps target the matching file action', (
+    tester,
+  ) async {
+    final exporter = _RecordingExporter();
+    final opener = _RecordingOpener();
+    await tester.pumpWidget(_app(exporter: exporter, opener: opener));
+
+    expect(find.text('report.pdf'), findsOneWidget);
+    final boxes = [
+      for (final name in ['open', 'save', 'share'])
+        tester.getRect(find.byKey(Key('chat-attachment-$name-action-81-0'))),
+    ];
+    expect(boxes.map((box) => box.top).toSet(), hasLength(1));
+    expect(
+      boxes.map((box) => box.width),
+      everyElement(closeTo(boxes.first.width, 0.01)),
+    );
+    for (final (i, label) in ['Open', 'Save', 'Share'].indexed) {
+      expect(boxes[i].contains(tester.getCenter(find.text(label))), isTrue);
+      if (i == 0) continue;
+      expect(boxes[i].left, greaterThan(boxes[i - 1].right));
+      await tester.tapAt(
+        Offset.lerp(boxes[i - 1].centerRight, boxes[i].centerLeft, .5)!,
+      );
+      await tester.pump();
+    }
+    expect(opener.openedNames, isEmpty);
+    expect(exporter.savedNames, isEmpty);
+    expect(exporter.sharedNames, isEmpty);
+    await tester.tapAt(boxes[0].centerRight - const Offset(2, 0));
+    await tester.pumpAndSettle();
+    expect(opener.openedNames, ['report.pdf']);
+    expect(exporter.savedNames, isEmpty);
+    await tester.tapAt(boxes[1].centerLeft + const Offset(2, 0));
+    await tester.pumpAndSettle();
+    expect(exporter.savedNames, ['report.pdf']);
+    expect(exporter.sharedNames, isEmpty);
+    await tester.tapAt(boxes[2].centerLeft + const Offset(2, 0));
+    await tester.pumpAndSettle();
+    expect(exporter.sharedNames, ['report.pdf']);
+  });
+
+  for (final extension in ['txt', 'md']) {
+    testWidgets('a .$extension file offers an in-app preview', (tester) async {
+      final message = ChatMessage.fromJson({
+        ..._fileMessage.wire,
+        'messageParameters': {
+          'file': {
+            'type': 'file',
+            'id': '81',
+            'name': 'notes.$extension',
+            'path': 'Talk/notes.$extension',
+            'mimetype': extension == 'md' ? 'text/markdown' : 'text/plain',
+          },
+        },
+      });
+      await tester.pumpWidget(
+        _app(
+          exporter: _RecordingExporter(),
+          opener: _RecordingOpener(),
+          message: message,
+        ),
+      );
+      expect(find.text('Preview'), findsOneWidget);
+      expect(find.byTooltip('Preview attachment'), findsOneWidget);
+      expect(find.byIcon(Icons.open_in_new_rounded), findsNothing);
+      expect(find.text('notes.$extension'), findsOneWidget);
+    });
+  }
+
   testWidgets('a running download shows its percentage until it finishes', (
     tester,
   ) async {

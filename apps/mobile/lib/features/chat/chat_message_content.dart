@@ -44,6 +44,7 @@ import 'media/image_clipboard.dart';
 import 'media/text_attachment_viewer.dart';
 
 part 'chat_message_attachment_content.dart';
+part 'chat_attachment_actions.dart';
 part 'chat_photo_album_content.dart';
 part 'chat_message_image_content.dart';
 part 'chat_message_voice_content.dart';
@@ -236,16 +237,22 @@ final class ChatMessageContent extends StatelessWidget {
         : rendered.document;
     final captionEmpty =
         document != rendered.document && document.root.children.isEmpty;
-    final imageOnly =
+    // A standalone file card already shows the name. Keep the original
+    // rich object when it carries a link or the card cannot be opened.
+    final standalone =
         attachments.length == 1 &&
-        parsed.message.trim() == '{${attachments.single.key}}' &&
+        parsed.message.trim() == '{${attachments.single.key}}';
+    final file = standalone ? attachments.single.value : null;
+    final mime = file == null ? null : _mimeType(file);
+    final attachmentOnly =
+        file != null &&
         (stickerKeys.isNotEmpty ||
-            _previewUri(
-                  account,
-                  attachments.single.value,
-                  _mimeType(attachments.single.value),
-                ) !=
-                null);
+            _previewUri(account, file, mime) != null ||
+            (showAttachments &&
+                mime != null &&
+                !mime.startsWith('audio/') &&
+                _objectLink(file) == null &&
+                _davAttachment(account, file) != null));
     final checklist = parsed.deleted || parsed.systemMessage.isNotEmpty
         ? null
         : checklistLines(parsed.message);
@@ -275,7 +282,7 @@ final class ChatMessageContent extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
-            if (!imageOnly && !captionEmpty)
+            if (!attachmentOnly && !captionEmpty)
               if (giphySelection.references.isEmpty)
                 if (attachments.isEmpty &&
                     parsed.messageParameters.isEmpty &&
@@ -333,7 +340,7 @@ final class ChatMessageContent extends StatelessWidget {
               showAttachments && index < attachments.length;
               index++
             ) ...[
-              if ((!imageOnly && !captionEmpty) || index > 0)
+              if ((!attachmentOnly && !captionEmpty) || index > 0)
                 const SizedBox(height: 8),
               _ChatAttachment(
                 key: Key('chat-attachment-${parsed.messageId}-$index'),

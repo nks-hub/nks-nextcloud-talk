@@ -278,6 +278,11 @@
   "threadManagementOpenUnavailable": "The thread could not be opened from the validated server response.",
   "edited": "edited",
   "attachment": "Attachment",
+  "attachmentPreviewAction": "Preview",
+  "attachmentOpenAction": "Open",
+  "attachmentSaveAction": "Save",
+  "attachmentShareAction": "Share",
+  "previewAttachment": "Preview attachment",
   "openAttachment": "Open attachment",
   "openLocation": "Open location: {name}",
   "@openLocation": {

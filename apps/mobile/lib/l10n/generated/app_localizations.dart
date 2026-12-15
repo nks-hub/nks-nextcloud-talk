@@ -1670,6 +1670,36 @@ abstract class AppLocalizations {
   /// **'Attachment'**
   String get attachment;
 
+  /// No description provided for @attachmentPreviewAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get attachmentPreviewAction;
+
+  /// No description provided for @attachmentOpenAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get attachmentOpenAction;
+
+  /// No description provided for @attachmentSaveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get attachmentSaveAction;
+
+  /// No description provided for @attachmentShareAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get attachmentShareAction;
+
+  /// No description provided for @previewAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview attachment'**
+  String get previewAttachment;
+
   /// No description provided for @openAttachment.
   ///
   /// In en, this message translates to:
