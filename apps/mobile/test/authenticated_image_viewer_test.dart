@@ -178,6 +178,43 @@ void main({bool galleryOnly = false}) {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Escape after changing photos closes the gallery over a draft', (
+    tester,
+  ) async {
+    final repository = _repository((_) async => _imageResponse());
+    addTearDown(repository.close);
+    await tester.pumpWidget(
+      localizedTestApp(home: const Scaffold(body: TextField())),
+    );
+    await tester.enterText(find.byType(TextField), 'Unsent draft');
+    unawaited(
+      showAuthenticatedImageGallery(
+        tester.element(find.byType(TextField)),
+        account: _account,
+        initialIndex: 0,
+        repository: repository,
+        images: [
+          for (final name in ['one.png', 'two.png'])
+            ChatGalleryImage(
+              previewUri: _previewUri,
+              originalUri: _originalUri.resolve(name),
+              contentType: 'image/png',
+              name: name,
+            ),
+        ],
+      ),
+    );
+    await _pumpRouteAndFuture(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await _pumpRouteAndFuture(tester);
+    expect(find.text('2 / 2'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(AuthenticatedImageGallery), findsNothing);
+    expect(find.text('Unsent draft'), findsOneWidget);
+  });
+
   if (galleryOnly) return;
 
   testWidgets('opens an authorized 2048 preview with accessible zoom controls', (

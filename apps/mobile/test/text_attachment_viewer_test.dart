@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -84,6 +85,51 @@ void main() {
     expect(isReadableText('application/pdf'), isFalse);
     expect(isReadableText('image/png'), isFalse);
   });
+
+  for (final type in ['text/plain', 'text/markdown']) {
+    testWidgets('Escape from focused $type returns to the draft', (
+      tester,
+    ) async {
+      final repository = _repository(utf8.encode('Read this line'), type: type);
+      addTearDown(repository.close);
+      await tester.pumpWidget(localizedTestApp(home: const Scaffold()));
+      final navigator = Navigator.of(tester.element(find.byType(Scaffold)));
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: TextField()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Unsent draft');
+
+      unawaited(
+        showTextAttachmentViewer(
+          tester.element(find.byType(TextField)),
+          account: account,
+          uri: _uri,
+          fileName: type == 'text/plain' ? 'notes.txt' : 'notes.md',
+          contentType: type,
+          repository: repository,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final content = find.byKey(const Key('text-attachment-content'));
+      final focus = type == 'text/plain'
+          ? tester.widget<EditableText>(find.byType(EditableText)).focusNode
+          : Focus.of(tester.element(content));
+      focus.requestFocus();
+      await tester.pump();
+      expect(focus.hasPrimaryFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextAttachmentViewer), findsNothing);
+      expect(find.text('Unsent draft'), findsOneWidget);
+      expect(navigator.canPop(), isTrue);
+    });
+  }
 
   testWidgets('a Markdown attachment renders headings and emphasis', (
     tester,

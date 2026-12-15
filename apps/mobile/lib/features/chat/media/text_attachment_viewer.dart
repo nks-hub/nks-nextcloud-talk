@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:talk_protocol/talk_protocol.dart';
 
 import '../../../data/app_database.dart';
@@ -131,6 +132,19 @@ final class _TextAttachmentViewerState extends State<TextAttachmentViewer> {
 
   @override
   Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(
+          LogicalKeyboardKey.escape,
+          includeRepeats: false,
+        ): () =>
+            unawaited(Navigator.of(context).maybePop()),
+      },
+      child: Focus(autofocus: true, child: _viewer(context)),
+    );
+  }
+
+  Widget _viewer(BuildContext context) {
     final strings = AppLocalizations.of(context);
     return Scaffold(
       key: const Key('text-attachment-viewer'),
