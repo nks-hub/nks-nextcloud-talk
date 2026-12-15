@@ -11,6 +11,13 @@ import '../../../l10n/generated/app_localizations.dart';
 import 'clipboard_image_source.dart';
 import 'pasted_image.dart';
 
+/// Lets the draft field dismiss its own floating tile without taking focus.
+final class ClipboardImageOfferController {
+  bool Function()? _dismiss;
+
+  bool dismissVisible() => _dismiss?.call() ?? false;
+}
+
 /// Offers the image waiting on the clipboard — usually a screenshot copied a
 /// moment ago — as a tile floating over the end of the message list, to be
 /// sent or dismissed in one tap. It takes no room in the composer: nothing
@@ -26,8 +33,11 @@ final class ClipboardImageOffer extends ConsumerStatefulWidget {
     required this.sending,
     required this.onAttach,
     required this.onSend,
+    this.controller,
     super.key,
   });
+
+  final ClipboardImageOfferController? controller;
 
   /// A focus change is another chance to check for a clip.
   final FocusNode focusNode;
@@ -172,6 +182,9 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
   @override
   void didUpdateWidget(covariant ClipboardImageOffer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller?._dismiss = null;
+    }
     if (!identical(oldWidget.focusNode, widget.focusNode)) {
       oldWidget.focusNode.removeListener(_check);
       widget.focusNode.addListener(_check);
@@ -188,6 +201,7 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
 
   @override
   void dispose() {
+    widget.controller?._dismiss = null;
     WidgetsBinding.instance.removeObserver(this);
     widget.focusNode.removeListener(_check);
     widget.refresh.removeListener(_handleRefresh);
@@ -473,11 +487,13 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
     }
   }
 
-  void _dismiss(_Offer offer) {
-    if (identical(_offer, offer)) {
-      _answered(offer.id);
-      _drop();
+  bool _dismiss(_Offer offer) {
+    if (!identical(_offer, offer)) {
+      return false;
     }
+    _answered(offer.id);
+    _drop();
+    return true;
   }
 
   Future<void> _take(_Offer offer, {required bool send}) async {
@@ -570,7 +586,11 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
     final maxHeight = space == null
         ? 0.0
         : math.min(ClipboardImageOfferCard.maximumHeight, space - 12);
-    final child = offer == null || maxHeight < 48 || paneWidth < 96
+    // A clip can be ready but hidden when the pane is too small. Escape
+    // should then stay available to the rest of the composer.
+    final visible = offer != null && maxHeight >= 48 && paneWidth >= 96;
+    widget.controller?._dismiss = visible ? () => _dismiss(offer) : null;
+    final child = !visible
         ? const SizedBox.shrink()
         // Part of the field's own tap region, so a tap on the tile does not
         // take the focus, and with it the soft keyboard, away.

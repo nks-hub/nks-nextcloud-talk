@@ -5,6 +5,7 @@ void _registerClipboardOfferComposerTests() {
   pumpWithClipboardImage(
     WidgetTester tester, {
     FakeOwnTalkServer? ownTalk,
+    bool seedReply = false,
     int maximumSourceBytes = durableAttachmentDefaultMaximumBytes,
   }) async {
     ClipboardImageOffer.debugForgetHandledClip();
@@ -17,6 +18,9 @@ void _registerClipboardOfferComposerTests() {
       ),
     ))!;
     _addHarnessTearDown(tester, harness);
+    if (seedReply) {
+      await tester.runAsync(harness.seedReplyMessage);
+    }
     await tester.pumpWidget(
       harness.app(
         overrides: [
@@ -50,6 +54,76 @@ void _registerClipboardOfferComposerTests() {
   }
 
   testWidgets(
+    'Escape in the draft dismisses the clipboard offer before the reply',
+    (tester) async {
+      final (:harness, :clipboard) = await pumpWithClipboardImage(
+        tester,
+        seedReply: true,
+      );
+      final bubble = find.byKey(const Key('chat-message-target-109'));
+      final field = find.byKey(const Key('chat-composer'));
+      final tile = find.byKey(const Key('clipboard-image-offer'));
+      final reply = find.byKey(const Key('chat-reply-banner'));
+      final picker = find.byKey(const Key('inline-emoji-panel'));
+      await _pumpUntil(tester, () => bubble.evaluate().isNotEmpty);
+      await tester.longPress(bubble);
+      await _pumpTransition(tester);
+      await tester.tap(find.byKey(const Key('message-action-reply')));
+      await _pumpTransition(tester);
+      await tester.enterText(field, 'unfinished');
+      await _openEmojiPanel(tester);
+      expect(picker, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _pumpTransition(tester);
+      expect(picker, findsNothing);
+      expect(reply, findsOneWidget);
+      expect(tile, findsOneWidget);
+
+      unawaited(
+        showDialog<void>(
+          context: tester.element(field),
+          builder: (_) => const AlertDialog(content: Text('Dialog')),
+        ),
+      );
+      await _pumpTransition(tester);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _pumpTransition(tester);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tile, findsOneWidget);
+      expect(reply, findsOneWidget);
+
+      await tester.tap(field);
+      await tester.pump();
+      final focus = tester.widget<TextField>(field).focusNode!;
+      expect(focus.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _pumpTransition(tester);
+      expect(tile, findsNothing);
+      expect(reply, findsOneWidget);
+      expect(focus.hasPrimaryFocus, isTrue);
+      expect(_composer(tester).text, 'unfinished');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _pumpTransition(tester);
+      expect(reply, findsNothing);
+      expect(_composer(tester).text, 'unfinished');
+
+      clipboard.copyImage('clip-2', _animatedGif);
+      await _pumpUntil(tester, () => tile.evaluate().isNotEmpty);
+      await _pumpTransition(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _pumpTransition(tester);
+      expect(tile, findsNothing);
+      expect(_composer(tester).text, 'unfinished');
+      expect(harness.sentMessages, isEmpty);
+      expect(harness.attachmentUploadStarted, isEmpty);
+      await _unmountComposer(tester);
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
     'the clipboard thumbnail puts the image into the composer to wait for '
     'a caption',
     (tester) async {
@@ -69,6 +143,11 @@ void _registerClipboardOfferComposerTests() {
       await _pumpTransition(tester);
       expect(find.byKey(const Key('clipboard-image-offer')), findsNothing);
       expect(clipboard.reads, 1);
+      await tester.enterText(find.byKey(const Key('chat-composer')), 'caption');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _pumpTransition(tester);
+      expect(controller.hasPreparedAttachment, isTrue);
+      expect(_composer(tester).text, 'caption');
       expect(tester.takeException(), isNull);
       await _unmountComposer(tester);
     },

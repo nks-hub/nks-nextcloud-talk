@@ -282,6 +282,7 @@ final class _ChatComposer extends ConsumerWidget {
     BuildContext context,
     KeyEvent event, {
     required bool sendsOnEnter,
+    required ClipboardImageOfferController clipboardOffer,
   }) {
     final key = event.logicalKey;
     final isEnter =
@@ -301,9 +302,15 @@ final class _ChatComposer extends ConsumerWidget {
     // field match Ctrl+V: both go wrong on a modifier that is stuck down.
     staleModifierRepair.repair();
     if (key == LogicalKeyboardKey.escape) {
+      if (ModalRoute.isCurrentOf(context) == false) {
+        return KeyEventResult.ignored;
+      }
       final dismissPicker = onDismissPicker;
       if (dismissPicker != null) {
         dismissPicker();
+        return KeyEventResult.handled;
+      }
+      if (clipboardOffer.dismissVisible()) {
         return KeyEventResult.handled;
       }
       if (replyTo == null) {
@@ -358,10 +365,15 @@ final class _ChatComposer extends ConsumerWidget {
   Widget _buildLayout(BuildContext context, WidgetRef ref, bool compactHeight) {
     final strings = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final clipboardOffer = ClipboardImageOfferController();
     final composerField = Focus(
       key: GlobalObjectKey(focusNode),
-      onKeyEvent: (node, event) =>
-          _handleKey(context, event, sendsOnEnter: context.sendsOnEnter),
+      onKeyEvent: (node, event) => _handleKey(
+        context,
+        event,
+        sendsOnEnter: context.sendsOnEnter,
+        clipboardOffer: clipboardOffer,
+      ),
       child: SizedBox(
         height: compactHeight ? 48 : null,
         child: TextField(
@@ -483,6 +495,7 @@ final class _ChatComposer extends ConsumerWidget {
                         // top edge whatever else is shown inside it.
                         ClipboardImageOffer(
                           key: ValueKey<ChatRoomProviderKey>(roomKey),
+                          controller: clipboardOffer,
                           focusNode: focusNode,
                           blocked: () => sending || media.isBusy,
                           refresh: media.changes,
