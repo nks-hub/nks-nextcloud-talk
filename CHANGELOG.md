@@ -10,6 +10,8 @@ Builds 1 and 3 came into being before the closed testing on Play and went only t
 
 ## 1.4.1 (142) - 15 December 2026
 
+- Escape closes a text or Markdown preview. While typing, Escape dismisses the clipboard image suggestion before cancelling a reply.
+- File buttons now say Preview for text and Markdown, or Open for other files. Save and Share stay beside them or move into a single column when space is tight.
 - Tap a spot on a photo to start a note. Tap another spot to move the pin before sending it.
 - Switch between pins without losing a reply you are writing. The reply field stays above the keyboard, even in a long discussion.
 - New replies appear while you type. If you scroll up to read older replies, a counter shows how many have arrived.
