@@ -948,9 +948,14 @@ final class _ReplySwipeState extends State<_ReplySwipe> {
   }
 }
 
+AsyncValue<List<CachedChatMessage>> _watchTimeline(
+  WidgetRef ref,
+  ChatRoomProviderKey key,
+) => watchMessagesWithPhotoNotes(ref, key, _parseCachedMessage);
+
 /// A new pin or reply on a photo, drawn as a line of the conversation instead
 /// of a bubble. A tap opens the photo at that pin.
-final class _PhotoNoteRow extends ConsumerStatefulWidget {
+final class _PhotoNoteRow extends ConsumerWidget {
   const _PhotoNoteRow({
     super.key,
     required this.account,
@@ -966,60 +971,34 @@ final class _PhotoNoteRow extends ConsumerStatefulWidget {
   final ValueChanged<int> onJumpToMessage;
   final VoidCallback? onMessageActions;
 
-  @override
-  ConsumerState<_PhotoNoteRow> createState() => _PhotoNoteRowState();
-}
-
-final class _PhotoNoteRowState extends ConsumerState<_PhotoNoteRow> {
-  @override
-  void initState() {
-    super.initState();
-    _refreshSummary();
-  }
-
-  @override
-  void didUpdateWidget(_PhotoNoteRow old) {
-    super.didUpdateWidget(old);
-    if (old.message.rawJson != widget.message.rawJson) _refreshSummary();
-  }
-
-  // The message arrives long before the photo's badge would ask again.
-  void _refreshSummary() {
-    final room = photoNoteSummariesProvider((
-      accountId: widget.account.id,
-      roomToken: widget.message.roomToken,
-    ));
-    if (ref.exists(room)) ref.read(room).refresh();
-  }
-
-  void _open() {
-    final image = chatGalleryImage(widget.account, widget.note.photo);
+  void _open(BuildContext context, WidgetRef ref) {
+    final image = chatGalleryImage(account, note.photo);
     final target = image?.noteTarget;
     if (image == null || target == null) {
-      widget.onJumpToMessage(widget.note.photo.messageId);
+      onJumpToMessage(note.photo.messageId);
       return;
     }
     unawaited(
       openPhotoNotes(context, (
-        account: widget.account,
+        account: account,
         target: target,
         repository: ref.read(chatMediaRepositoryProvider),
         uri: image.originalUri,
         contentType: image.contentType,
         name: image.name,
-      ), pin: widget.note.pin),
+      ), pin: note.pin),
     );
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final strings = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final color = theme.colorScheme.onSurfaceVariant;
-    final name = widget.message.actorDisplayName.trim().isEmpty
-        ? widget.message.actorId
-        : widget.message.actorDisplayName;
-    final lines = widget.note.lines;
+    final name = message.actorDisplayName.trim().isEmpty
+        ? message.actorId
+        : message.actorDisplayName;
+    final lines = note.lines;
     final text = lines.length > 1
         ? [
             strings.photoNotesTold(name, lines.length),
@@ -1028,7 +1007,7 @@ final class _PhotoNoteRowState extends ConsumerState<_PhotoNoteRow> {
         : lines.single.reply
         ? strings.photoReplyTold(name, lines.single.number, lines.single.text)
         : strings.photoPinTold(name, lines.single.number, lines.single.text);
-    final clock = _formatMessageClock(context, widget.message.timestamp);
+    final clock = _formatMessageClock(context, message.timestamp);
     return ChatSelectionJoin(
       separator: '\n',
       breakBefore: true,
@@ -1038,13 +1017,13 @@ final class _PhotoNoteRowState extends ConsumerState<_PhotoNoteRow> {
           button: true,
           label: '$text · $clock',
           excludeSemantics: true,
-          onTap: _open,
-          onLongPress: widget.onMessageActions,
+          onTap: () => _open(context, ref),
+          onLongPress: onMessageActions,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: _open,
-            onLongPress: widget.onMessageActions,
-            onSecondaryTap: widget.onMessageActions,
+            onTap: () => _open(context, ref),
+            onLongPress: onMessageActions,
+            onSecondaryTap: onMessageActions,
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
               child: ChatBackgroundChip(

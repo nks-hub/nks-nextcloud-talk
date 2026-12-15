@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:nextcloudtalk/app_providers.dart';
 import 'package:nextcloudtalk/data/account_repository.dart';
 import 'package:nextcloudtalk/data/app_database.dart';
 import 'package:nextcloudtalk/data/chat_media_repository.dart';
+import 'package:nextcloudtalk/features/chat/media/photo_note_signals.dart';
 import 'package:nextcloudtalk/features/chat/media/photo_notes.dart';
 import 'package:nextcloudtalk/network/nextcloud_api.dart';
 
@@ -30,7 +32,9 @@ void main() {
   late DateTime now;
   late Directory seen;
   List<String>? summaries;
-  int? writeError;
+  int? writeError, readError;
+  Completer<void>? holdRead;
+  late bool editable, loseResponse;
   setUp(() async {
     db = openTestDatabase();
     account = await AccountRepository(db).upsertAccount(
@@ -46,7 +50,10 @@ void main() {
     );
     version = 'revision-a';
     permitted = true;
-    writeError = null;
+    writeError = readError = null;
+    holdRead = null;
+    editable = true;
+    loseResponse = false;
     summaries = null;
     seen = await Directory.systemTemp.createTemp('photo-notes-seen');
     notes = [];
@@ -86,7 +93,7 @@ void main() {
         calls.add(r);
         final base =
             '/nc/ocs/v2.php/apps/owntalk_extensions/api/v1/room/rooma123/photo/10/47/notes';
-        expect(r.url.path, startsWith(base));
+        expectSync(r.url.path, startsWith(base));
         if (!permitted) return ocsResponse(404, {});
         final body = r.method == 'POST'
             ? jsonDecode(r.body) as Map<String, dynamic>
@@ -110,21 +117,27 @@ void main() {
               'replies': <Map<String, dynamic>>[],
             });
           } else {
-            expect(r.url.path, '$base/${notes.single['id']}/replies');
+            expectSync(r.url.path, '$base/${notes.single['id']}/replies');
             (notes.single['replies'] as List).add(entry);
           }
         }
-        return ocsResponse(200, {
+        if (body != null && loseResponse) return ocsResponse(503, {});
+        if (body == null && readError != null) {
+          return ocsResponse(readError!, {});
+        }
+        final response = ocsResponse(200, {
           'version': version,
-          'canEdit': true,
+          'canEdit': editable,
           'notes': notes,
         });
+        if (body == null && holdRead != null) await holdRead!.future;
+        return response;
       }),
     );
     media = ChatMediaRepository(
       vault,
       client: MockClient((r) async {
-        expect(
+        expectSync(
           r.url.path,
           '/nc/remote.php/dav/files/fixture-user/Talk/picture.png',
         );
@@ -228,7 +241,7 @@ void main() {
       await t.tapAt(rect.topLeft + Offset(rect.width * .65, rect.height * .3));
       await t.pump();
       await t.enterText(find.byType(TextField), 'This connector?');
-      await tap(t, find.widgetWithText(FilledButton, 'Add pin'));
+      await tap(t, find.byKey(const Key('photo-save-pin')));
       await pumpUntilCondition(
         t,
         () =>
@@ -291,9 +304,200 @@ void main() {
       await t.pump();
       await t.enterText(find.byType(TextField), 'Unsaved');
       await tap(t, find.text('Cancel'));
+      await ready(t, find.text('Discard'));
+      await tap(t, find.text('Discard'));
+      await t.pumpAndSettle();
+      expect(find.text('Add pin').hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('photo-save-pin')), findsNothing);
+      expect(find.text('Unsaved'), findsNothing);
       expect(zoom.value.getMaxScaleOnAxis(), greaterThan(1));
       expect(notes, isEmpty);
       expect(calls.where((r) => r.method == 'POST'), isEmpty);
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pump(const Duration(milliseconds: 50));
+    },
+  );
+  testWidgets('a direct tap starts a pin and moving it keeps its text', (
+    t,
+  ) async {
+    notes.add(note('first', 'bob', 'Already here', x: .75));
+    await open(t);
+    await t.pumpAndSettle();
+    final surface = find.byKey(const Key('photo-pin-surface'));
+    final field = find.byType(TextField);
+    final save = find.byKey(const Key('photo-save-pin'));
+    final image = t.getRect(surface);
+    await t.tapAt(image.topLeft + Offset(image.width * .25, image.height * .3));
+    await t.pumpAndSettle();
+    expect(save, findsOneWidget);
+    await t.enterText(field, 'Watch this spot');
+    await t.pumpAndSettle();
+
+    // A visible old marker must let the tap through to the new pin.
+    final existing = find.byTooltip('Pin 1');
+    await t.tapAt(t.getCenter(existing));
+    await t.pumpAndSettle();
+    final marker = t.getCenter(find.byTooltip('Pin +'));
+    expect((marker - t.getCenter(existing)).distance, lessThan(.1));
+    expect(t.widget<TextField>(field).controller!.text, 'Watch this spot');
+    expect(find.byKey(const Key('photo-send-reply')), findsNothing);
+
+    final moved = t.getRect(surface);
+    await t.tapAt(moved.topLeft + Offset(moved.width * .6, moved.height * .8));
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(field).controller!.text, 'Watch this spot');
+    await tap(t, save);
+    await pumpUntilCondition(t, () => notes.length == 2);
+    expect(notes.last['body'], 'Watch this spot');
+    expect(notes.last['x'], closeTo(.6, .005));
+    expect(notes.last['y'], closeTo(.8, .005));
+    expect(calls.where((r) => r.method == 'POST'), hasLength(1));
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 50));
+  });
+  testWidgets('numpad Enter confirms the point moved with arrow keys', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1180, 844);
+    addTearDown(t.view.reset);
+    notes.add(note('first', 'bob', 'Existing point', x: .2));
+    await open(t);
+    await tap(t, find.text('Add pin'));
+    expect(find.byTooltip('Pin 1'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await t.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Keyboard point');
+    await tap(t, find.byKey(const Key('photo-save-pin')));
+    await pumpUntilCondition(t, () => notes.length == 2);
+    expect(notes.last['x'], closeTo(.52, .005));
+    expect(notes.last['y'], closeTo(.48, .005));
+    expect(notes.last['body'], 'Keyboard point');
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 50));
+  });
+  testWidgets('zoom keeps pin size and selecting an edge pin brings it back', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    notes.addAll([
+      note('edge', 'bob', 'Left edge', x: 0),
+      note('center', 'bob', 'Middle'),
+    ]);
+    await open(t);
+    await t.pumpAndSettle();
+    final edge = find.byTooltip('Pin 1');
+    final center = find.byTooltip('Pin 2');
+    final viewer = find.byType(InteractiveViewer);
+    final photo = find.byKey(const Key('photo-pin-surface'));
+    expect(t.getRect(edge).left, greaterThanOrEqualTo(t.getRect(photo).left));
+    expect(edge.hitTestable(), findsOneWidget);
+    final diameter = t.getRect(center).width;
+    for (var i = 0; i < 6; i++) {
+      await t.tap(find.byTooltip('Zoom in'));
+      await t.pump();
+    }
+    final zoom = t.widget<InteractiveViewer>(viewer).transformationController!;
+    final scale = zoom.value.getMaxScaleOnAxis();
+    expect(scale, greaterThan(1));
+    expect(t.getRect(center).width, closeTo(diameter, .01));
+    expect(t.getRect(viewer).overlaps(t.getRect(edge)), isFalse);
+    await tap(t, find.text('Left edge'));
+    await t.pumpAndSettle();
+    expect(edge.hitTestable(), findsOneWidget);
+    expect(
+      t.getRect(edge).left,
+      greaterThanOrEqualTo(t.getRect(viewer).left - .01),
+    );
+    expect(t.getRect(edge).width, closeTo(diameter, .01));
+    expect(zoom.value.getMaxScaleOnAxis(), closeTo(scale, .001));
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 50));
+  });
+  testWidgets('switching pins on the photo restores each unsent reply', (
+    t,
+  ) async {
+    notes.addAll([
+      note('left', 'bob', 'Left side', x: .25),
+      note('right', 'bob', 'Right side', x: .75),
+    ]);
+    await open(t);
+    await t.pumpAndSettle();
+    final field = find.byType(TextField);
+    Future<void> select(int number, String original, String draft) async {
+      await t.tap(find.byTooltip('Pin $number'));
+      await t.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is SelectableText && w.data == original,
+        ),
+        findsOneWidget,
+      );
+      expect(t.widget<TextField>(field).controller!.text, draft);
+    }
+
+    await select(1, 'Left side', '');
+    await t.enterText(field, 'Draft for the left');
+    await t.pump();
+    await select(2, 'Right side', '');
+    await t.enterText(field, 'Draft for the right');
+    await t.pump();
+    await select(1, 'Left side', 'Draft for the left');
+    await select(2, 'Right side', 'Draft for the right');
+    expect(calls.where((r) => r.method == 'POST'), isEmpty);
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 50));
+  });
+  testWidgets(
+    'a long thread can be answered above a phone keyboard without scrolling',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(360, 740);
+      addTearDown(t.view.reset);
+      notes.add(
+        note(
+          'first',
+          'bob',
+          'Start of thread',
+          replies: [
+            for (var i = 0; i < 30; i++)
+              {
+                'id': 'reply-$i',
+                'author': 'bob',
+                'body': 'Earlier reply $i',
+                'createdAt': 1770000001 + i,
+              },
+          ],
+        ),
+      );
+      await open(t);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Pin 1'));
+      await t.pumpAndSettle();
+      final field = find.byType(TextField);
+      final send = find.byKey(const Key('photo-send-reply'));
+      expect(field.hitTestable(), findsOneWidget);
+      await t.showKeyboard(field);
+      t.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await t.pumpAndSettle();
+      const reply = 'First line\nSecond line';
+      await t.enterText(field, reply);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(field.hitTestable(), findsOneWidget);
+      expect(send.hitTestable(), findsOneWidget);
+      expect(t.getBottomRight(send).dy, lessThanOrEqualTo(740 - 320));
+      await t.tap(send);
+      await t.pump();
+      final replies = notes.single['replies'] as List;
+      await pumpUntilCondition(t, () => replies.length == 31);
+      expect(replies.last['body'], reply);
+      expect(calls.where((r) => r.method == 'POST'), hasLength(1));
+      expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox.shrink());
       await t.pump(const Duration(milliseconds: 50));
     },
@@ -455,5 +659,302 @@ void main() {
     expect(find.byKey(const Key('photo-pin-surface')), findsNothing);
     await t.pumpWidget(const SizedBox.shrink());
     await t.pump(const Duration(milliseconds: 50));
+  });
+
+  final send = find.byKey(const Key('photo-send-reply'));
+  final field = find.byType(TextField);
+  final signals = photoNoteSignalsProvider((
+    accountId: 'account-a',
+    roomToken: 'rooma123',
+  ));
+  void signal(WidgetTester t, Finder target) {
+    final scope = ProviderScope.containerOf(t.element(target), listen: false);
+    expect(scope.exists(signals), isTrue);
+    scope.read(signals).emit();
+  }
+
+  Future<void> thread(WidgetTester t) async {
+    notes.add(note('one', 'bob', 'Check this'));
+    await open(t);
+    await tap(t, find.text('Check this'));
+    await ready(t, field);
+  }
+
+  Future<void> close(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(milliseconds: 50));
+  }
+
+  testWidgets(
+    'two clients exchange replies while typing without losing the cursor',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(900, 800);
+      addTearDown(t.view.reset);
+      notes.add(note('one', 'bob', 'Check this'));
+      Widget client(String key) => Expanded(
+        child: KeyedSubtree(key: Key(key), child: app()),
+      );
+      await t.pumpWidget(
+        Row(
+          textDirection: TextDirection.ltr,
+          children: [client('a'), client('b')],
+        ),
+      );
+      Finder at(String key, Finder item) =>
+          find.descendant(of: find.byKey(Key(key)), matching: item);
+      for (final key in ['a', 'b']) {
+        final open = at(key, find.byKey(const Key('open-photo-notes')));
+        await ready(t, open);
+        await tap(t, open);
+        final pin = at(key, find.text('Check this'));
+        await ready(t, pin);
+        await tap(t, pin);
+        await ready(t, at(key, field));
+      }
+      await t.enterText(at('b', field), 'From B');
+      final editor = t.widget<TextField>(at('b', field)).controller!;
+      editor.selection = const TextSelection.collapsed(offset: 3);
+      await t.enterText(at('a', field), 'From A');
+      await tap(t, at('a', send));
+      await pumpUntilCondition(
+        t,
+        () => t.widget<TextField>(at('a', field)).controller!.text.isEmpty,
+      );
+      expect(at('a', find.text('From A')), findsOneWidget);
+      expect(at('b', find.text('From A')), findsNothing);
+      final before = calls.length;
+      signal(t, at('b', field));
+      signal(t, at('b', field));
+      await t.pump(const Duration(milliseconds: 200));
+      await pumpUntilCondition(
+        t,
+        () => at('b', find.text('From A')).evaluate().isNotEmpty,
+        timeout: const Duration(seconds: 2),
+        frame: Duration.zero,
+      );
+      expect(calls.length, before + 1);
+      expect(editor.text, 'From B');
+      expect(editor.selection.baseOffset, 3);
+      await tap(t, at('b', send));
+      await pumpUntilCondition(t, () => editor.text.isEmpty);
+      expect(at('b', find.text('From B')), findsOneWidget);
+      signal(t, at('a', field));
+      await ready(t, at('a', find.text('From B')));
+      expect((notes.single['replies'] as List).map((r) => r['body']), [
+        'From A',
+        'From B',
+      ]);
+      await close(t);
+    },
+  );
+
+  testWidgets('a slow read never blocks send or restores an older snapshot', (
+    t,
+  ) async {
+    await thread(t);
+    final old = holdRead = Completer<void>();
+    final before = calls.length;
+    await tap(t, find.byTooltip('Refresh'));
+    await pumpUntilCondition(t, () => calls.length > before);
+    await t.enterText(field, 'Send now');
+    await tap(t, send);
+    await pumpUntilCondition(
+      t,
+      () => (notes.first['replies'] as List).isNotEmpty,
+      timeout: const Duration(seconds: 2),
+    );
+    await pumpUntilCondition(
+      t,
+      () => t.widget<TextField>(field).controller!.text.isEmpty,
+      timeout: const Duration(seconds: 2),
+    );
+    old.complete();
+    holdRead = null;
+    await t.pumpAndSettle();
+    expect(find.text('Send now'), findsOneWidget);
+    expect(calls.where((r) => r.method == 'POST'), hasLength(1));
+    await close(t);
+  });
+
+  testWidgets(
+    'the fallback recovers, pauses in background and checks edit rights on resume',
+    (t) async {
+      await thread(t);
+      await t.enterText(field, 'Keep writing');
+      readError = 503;
+      await t.pump(const Duration(seconds: 4));
+      await ready(t, find.textContaining('Retrying'));
+      expect(t.widget<TextField>(field).readOnly, isFalse);
+      readError = null;
+      (notes.first['replies'] as List).add(note('two', 'bob', 'After outage'));
+      await t.pump(const Duration(seconds: 4));
+      await ready(t, find.text('After outage'));
+      expect(find.textContaining('Retrying'), findsNothing);
+      final previous = calls.length;
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      signal(t, field);
+      await t.pump(const Duration(minutes: 1));
+      expect(calls.length, previous);
+      editable = false;
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await ready(t, find.text('This conversation is read-only.'));
+      expect(t.widget<TextField>(field).readOnly, isTrue);
+      expect(find.text('Keep writing'), findsOneWidget);
+      expect(send, findsNothing);
+      editable = true;
+      signal(t, field);
+      await pumpUntilCondition(
+        t,
+        () => send.evaluate().isNotEmpty,
+        timeout: const Duration(seconds: 2),
+      );
+      expect(t.widget<TextField>(field).controller!.text, 'Keep writing');
+      await close(t);
+    },
+  );
+
+  testWidgets(
+    'a retry of the same draft sends the same operation ID and payload',
+    (t) async {
+      await thread(t);
+      writeError = 503;
+      await t.enterText(field, 'Try again');
+      await tap(t, send);
+      await ready(t, find.textContaining('confirm delivery'));
+      writeError = null;
+      await tap(t, send);
+      await pumpUntilCondition(
+        t,
+        () => t.widget<TextField>(field).controller!.text.isEmpty,
+      );
+      final writes = calls.where((c) => c.method == 'POST').toList();
+      expect(writes, hasLength(2));
+      expect(writes.first.body, writes.last.body);
+      expect(writes.first.url, writes.last.url);
+      expect(notes.single['replies'], hasLength(1));
+      await close(t);
+    },
+  );
+
+  testWidgets('a lost send response is acknowledged by the next snapshot', (
+    t,
+  ) async {
+    await thread(t);
+    loseResponse = true;
+    await t.enterText(field, 'Just once');
+    await tap(t, send);
+    await ready(t, find.textContaining('confirm delivery'));
+    signal(t, field);
+    await pumpUntilCondition(
+      t,
+      () => t.widget<TextField>(field).controller!.text.isEmpty,
+      timeout: const Duration(seconds: 2),
+    );
+    expect(find.text('Just once'), findsOneWidget);
+    expect(find.textContaining('confirm delivery'), findsNothing);
+    expect(calls.where((c) => c.method == 'POST'), hasLength(1));
+    await close(t);
+  });
+
+  testWidgets('back preserves a draft and confirms before leaving the photo', (
+    t,
+  ) async {
+    await thread(t);
+    await t.enterText(field, 'Not yet');
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Draft: Not yet'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await ready(t, find.text('Discard'));
+    await tap(t, find.text('Cancel'));
+    await t.pumpAndSettle();
+    await tap(t, find.text('Check this'));
+    expect(t.widget<TextField>(field).controller!.text, 'Not yet');
+    await close(t);
+  });
+
+  testWidgets('a single signal updates the viewer and the conversation badge', (
+    t,
+  ) async {
+    server.capability = ownTalkCapabilityJson(
+      features: ['chat.photoNotes', 'chat.photoNotesSummary'],
+    );
+    await t.pumpWidget(
+      app(
+        Column(
+          children: [
+            PhotoNotesButton(photo: photo()),
+            PhotoPinsOverlay(
+              photo: photo(),
+              child: const SizedBox(width: 180, height: 180),
+            ),
+            PhotoNotesBadge(photo: photo()),
+          ],
+        ),
+      ),
+    );
+    await pumpUntilCondition(t, () => summaries != null && calls.isNotEmpty);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(calls, hasLength(1));
+    notes.add(note('one', 'bob', 'On the photo'));
+    signal(t, find.byKey(const Key('open-photo-notes')));
+    await t.pump(const Duration(milliseconds: 200));
+    await pumpUntilCondition(
+      t,
+      () =>
+          find.text('bob: On the photo').evaluate().isNotEmpty &&
+          find.byKey(const Key('photo-pin-one')).evaluate().isNotEmpty &&
+          find.byKey(const Key('photo-notes-unread')).evaluate().isNotEmpty,
+      timeout: const Duration(seconds: 2),
+      frame: const Duration(milliseconds: 5),
+    );
+    expect(calls, hasLength(2));
+    expect(summaries, hasLength(2));
+    expect(find.byKey(const Key('photo-notes-unread')), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('a new post follows the bottom but does not interrupt reading', (
+    t,
+  ) async {
+    notes.add(
+      note(
+        'one',
+        'bob',
+        'Question',
+        replies: [for (var i = 0; i < 20; i++) note('r$i', 'bob', 'Reply $i')],
+      ),
+    );
+    await open(t);
+    await tap(t, find.text('Question'));
+    await ready(t, find.text('Reply 19'));
+    final replies = notes.single['replies'] as List;
+    replies.add(note('r20', 'bob', 'Latest answer'));
+    signal(t, field);
+    await ready(t, find.text('Latest answer'));
+    final thread = find.byType(SingleChildScrollView);
+    final controller = t.widget<SingleChildScrollView>(thread).controller!;
+    controller.jumpTo(0);
+    await t.pumpAndSettle();
+    replies.add(note('r21', 'bob', 'Another answer'));
+    signal(t, field);
+    await pumpUntilCondition(
+      t,
+      () => find.text('Another answer').evaluate().isNotEmpty,
+    );
+    await t.pumpAndSettle();
+    expect(controller.offset, 0);
+    final down = find.byTooltip('Jump to newest messages');
+    expect(find.descendant(of: down, matching: find.text('1')), findsOneWidget);
+    await t.tap(down);
+    await t.pumpAndSettle();
+    expect(find.text('Another answer').hitTestable(), findsOneWidget);
+    expect(down, findsNothing);
+    await close(t);
   });
 }

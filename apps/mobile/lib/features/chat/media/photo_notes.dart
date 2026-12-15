@@ -2,13 +2,16 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:talk_protocol/talk_protocol.dart' show AccountId;
+import 'package:talk_protocol/talk_protocol.dart' show AccountId, ChatMessage;
 import 'package:uuid/uuid.dart';
 
 import '../../../app_providers.dart';
+import '../../../core/desktop_metrics.dart';
+import '../../../core/window_activity.dart';
 import '../../../data/app_database.dart';
 import '../../../data/chat_media_repository.dart';
 import '../../../l10n/generated/app_localizations.dart';
@@ -16,8 +19,13 @@ import '../../calls/call_participants_sheet.dart'
     show callParticipantNamesProvider;
 import '../../owntalk_extensions/owntalk_extensions_service.dart';
 import '../composer/account_collection_store.dart';
+import '../composer/composer_text_editing.dart';
+import 'photo_note_message.dart';
+import 'photo_note_signals.dart';
 
 part 'photo_notes_canvas.dart';
+part 'photo_notes_panel.dart';
+part 'photo_notes_sync.dart';
 part 'photo_notes_overlay.dart';
 part 'photo_notes_summary.dart';
 
@@ -52,9 +60,6 @@ Future<void> openPhotoNotes(
     ),
   );
   final room = (accountId: photo.account.id, roomToken: photo.target.room);
-  container.invalidate(
-    _photoPins((account: photo.account.id, photo: photo.target)),
-  );
   if (container.exists(photoNoteSummariesProvider(room))) {
     container.read(photoNoteSummariesProvider(room)).refresh();
   }
@@ -69,12 +74,7 @@ class PhotoNotesButton extends ConsumerWidget {
     if (ref.watch(_support(photo.account.id)).valueOrNull != true) {
       return const SizedBox.shrink();
     }
-    final pins =
-        ref
-            .watch(_photoPins((account: photo.account.id, photo: photo.target)))
-            .valueOrNull
-            ?.length ??
-        0;
+    final pins = _viewerPins(context, ref, photo).length;
     return IconButton(
       key: const Key('open-photo-notes'),
       color: Colors.white,
@@ -89,25 +89,31 @@ class PhotoNotesButton extends ConsumerWidget {
   }
 }
 
-class _PhotoEntry {
-  const _PhotoEntry(this.id, this.author, this.body, this.createdAt);
-  final String id, author, body;
+typedef _PhotoEntry = ({String id, String author, String body, int? createdAt});
 
-  /// Unix seconds. Posts written before OwnTalk Extensions 0.11 have none.
-  final int? createdAt;
-  factory _PhotoEntry.fromJson(Map data) => _PhotoEntry(
-    data['id'] as String,
-    data['author'] as String,
-    data['body'] as String,
-    data['createdAt'] as int?,
-  );
-}
+_PhotoEntry _entry(Map data) => (
+  id: data['id'] as String,
+  author: data['author'] as String,
+  body: data['body'] as String,
+  // Posts written before OwnTalk Extensions 0.11 have no timestamp.
+  createdAt: data['createdAt'] as int?,
+);
 
 class _Pin {
   const _Pin(this.entry, this.point, this.replies);
   final _PhotoEntry entry;
   final Offset point;
   final List<_PhotoEntry> replies;
+  @override
+  bool operator ==(Object other) =>
+      other is _Pin &&
+      entry == other.entry &&
+      point == other.point &&
+      listEquals(replies, other.replies);
+
+  @override
+  int get hashCode => Object.hash(entry, point, Object.hashAll(replies));
+
   factory _Pin.fromJson(Map data) {
     double coordinate(String key) {
       final value = (data[key] as num).toDouble();
@@ -117,14 +123,9 @@ class _Pin {
       return value;
     }
 
-    return _Pin(
-      _PhotoEntry.fromJson(data),
-      Offset(coordinate('x'), coordinate('y')),
-      [
-        for (final reply in data['replies'] as List)
-          _PhotoEntry.fromJson(reply as Map),
-      ],
-    );
+    return _Pin(_entry(data), Offset(coordinate('x'), coordinate('y')), [
+      for (final reply in data['replies'] as List) _entry(reply as Map),
+    ]);
   }
 }
 
@@ -138,46 +139,37 @@ class _PhotoNotesScreen extends ConsumerStatefulWidget {
   ConsumerState<_PhotoNotesScreen> createState() => _PhotoNotesScreenState();
 }
 
-class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
-    with WidgetsBindingObserver {
+typedef _ReplyDraft = ({TextEditingValue value, String? request, int? error});
+
+class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
   final _editor = TextEditingController();
   final _focus = FocusNode();
   final _positionFocus = FocusNode();
   final _transform = TransformationController();
+  final _drafts = <String, _ReplyDraft>{};
+  final _unread = <String>{};
+  ProviderSubscription<_PhotoDiscussion>? _subscription;
+  _PhotoDiscussion? _feed;
   ui.Image? _image;
-  String? _version, _selected, _requestId;
+  String? _selected, _requestId, _seen, _lastSent;
   List<_Pin> _pins = const [];
   Offset? _draft;
-  bool _placing = false, _busy = false, _canEdit = false;
-  int? _error;
-  Timer? _timer;
-  String? _seen;
+  bool _placing = false, _saving = false, _opening = true;
+  int? _error, _writeError;
+  bool get _canEdit => _feed?.canEdit == true;
+  bool get _adding => _placing || _draft != null;
   _Pin? get _pin => _pins.where((p) => p.entry.id == _selected).firstOrNull;
+  PhotoNoteRoom get _room =>
+      (accountId: widget.photo.account.id, roomToken: widget.photo.target.room);
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (_error == null &&
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        unawaited(_refresh());
-      }
-    });
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _version != null) {
-      unawaited(_refresh());
-    }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
     _image?.dispose();
     _editor.dispose();
     _focus.dispose();
@@ -187,11 +179,10 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
   }
 
   Future<void> _load() async {
-    if (_busy) return;
+    _subscription?.close();
     setState(() {
-      _busy = true;
+      _opening = true;
       _error = null;
-      _canEdit = false;
     });
     try {
       final photo = widget.photo;
@@ -232,97 +223,90 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
         image.dispose();
         return;
       }
-      final previous = _image;
+
       _image = image;
-      previous?.dispose();
-      _version = version;
-      _resetSelection();
       _transform.value = Matrix4.identity();
-      await _fetch();
-      if (mounted && _pins.any((pin) => pin.entry.id == widget.pin)) {
-        setState(() => _resetSelection(widget.pin));
+      final provider = _discussion((
+        account: photo.account.id,
+        photo: photo.target,
+        version: version,
+      ));
+      if (ref.exists(provider) && ref.read(provider).stopped) {
+        ref.invalidate(provider);
       }
-    } catch (e) {
-      _recordFailure(e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      _subscription = ref.listenManual(
+        provider,
+        (_, feed) => _updated(feed),
+        fireImmediately: true,
+      );
+    } on Object {
+      if (mounted) setState(() => _error = 0);
     }
   }
 
-  void _recordFailure(Object e) {
-    if (!mounted) return;
-    final failure = e is OwnTalkExtensionsException ? e : null;
-    final code = failure?.statusCode;
-    final lostSession = switch (failure?.code) {
-      OwnTalkExtensionsError.accountMissing ||
-      OwnTalkExtensionsError.credentialMissing ||
-      OwnTalkExtensionsError.reauthenticationRequired ||
-      OwnTalkExtensionsError.unavailable => true,
-      _ => false,
-    };
-    if (lostSession) ref.invalidate(_support(widget.photo.account.id));
-    final accessLost = lostSession || code == 401 || code == 403 || code == 404;
+  void _updated(_PhotoDiscussion feed) {
+    final pins = feed.pins;
+    if (feed.unavailable) ref.invalidate(_support(widget.photo.account.id));
     setState(() {
-      _error = accessLost ? 404 : code ?? 0;
-      _canEdit = false;
-      if (accessLost || code == 409) {
-        _version = null;
-        _pins = [];
-        _resetSelection();
+      _feed = feed;
+      _error = feed.error;
+      if (feed.stopped) {
         _image?.dispose();
         _image = null;
+        _pins = const [];
+        _drafts.clear();
+        _unread.clear();
+        _show(null);
+        return;
       }
+      if (pins == null) return;
+      if (!_opening) {
+        final previous = {for (final p in _pins) p.entry.id: p.replies.length};
+        for (final p in pins) {
+          if (p.entry.id != _selected &&
+              p.entry.id != _requestId &&
+              previous[p.entry.id] != p.replies.length) {
+            _unread.add(p.entry.id);
+          }
+        }
+      }
+      _pins = pins;
+      if (_opening) {
+        _opening = false;
+        if (pins.any((p) => p.entry.id == widget.pin)) _show(widget.pin);
+      } else if (_selected != null && _pin == null) {
+        _show(null);
+      }
+      // A retry can find the original post after its HTTP response was lost.
+      if (!_saving && _requestId != null && _posted(_requestId!)) {
+        _sent(_requestId!);
+      }
+      _drafts.removeWhere(
+        (_, draft) => draft.request != null && _posted(draft.request!),
+      );
     });
+    if (pins != null) unawaited(_markSeen(pins));
   }
 
-  Future<void> _fetch({String? replyTo, Map<String, Object?>? write}) async {
-    final photo = widget.photo;
-    final target = photo.target;
-    final response = await ref
-        .read(ownTalkExtensionsServiceProvider)
-        .featureRequest(
-          accountId: photo.account.id,
-          feature: _feature,
-          path: [
-            'room',
-            target.room,
-            'photo',
-            '${target.message}',
-            '${target.file}',
-            'notes',
-            if (replyTo != null) ...[replyTo, 'replies'],
-          ],
-          method: write == null ? 'GET' : 'POST',
-          query: write == null ? {'version': _version!} : null,
-          values: write == null ? null : {...write, 'version': _version},
-        );
-    if (!mounted) return;
-    if (response['version'] != _version) {
-      throw const OwnTalkExtensionsException(
-        OwnTalkExtensionsError.invalidResponse,
-        statusCode: 409,
-      );
-    }
-    final pins = [
-      for (final p in response['notes'] as List) _Pin.fromJson(p as Map),
-    ];
-    final canEdit = response['canEdit'] as bool;
-    setState(() {
-      _pins = pins;
-      _canEdit = canEdit;
-      _error = null;
-    });
-    unawaited(_markSeen(pins));
-  }
+  bool _posted(String id) =>
+      _pins.any((p) => p.entry.id == id || p.replies.any((r) => r.id == id));
 
   Future<void> _markSeen(List<_Pin> pins) async {
+    if (_adding || !isWindowActive(WidgetsBinding.instance.lifecycleState)) {
+      return;
+    }
     _PhotoEntry? last;
-    for (final entry in [
-      for (final pin in pins) ...[pin.entry, ...pin.replies],
-    ]) {
-      if ((entry.createdAt ?? 0) >= (last?.createdAt ?? 0)) last = entry;
+    String? thread;
+    for (final pin in pins) {
+      for (final entry in [pin.entry, ...pin.replies]) {
+        if ((entry.createdAt ?? 0) >= (last?.createdAt ?? 0)) {
+          last = entry;
+          thread = pin.entry.id;
+        }
+      }
     }
     if (last == null || last.id == _seen) return;
+    if (_selected != null && _selected != thread) return;
     _seen = last.id;
     try {
       await ref
@@ -337,272 +321,263 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen>
     }
   }
 
-  Future<void> _refresh() async {
-    if (_busy || _version == null) return;
-    _busy = true;
-    try {
-      await _fetch();
-    } catch (e) {
-      _recordFailure(e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  void _resetSelection([String? id]) {
-    _placing = false;
-    _draft = null;
+  void _show(String? id) {
     _selected = id;
-    _editor.clear();
-    _requestId = null;
+    _unread.remove(id);
+    _draft = null;
+    _placing = false;
+    final draft = _drafts.remove(id);
+    _requestId = draft?.request;
+    _writeError = draft?.error;
+    _editor.value = draft?.value ?? TextEditingValue.empty;
   }
 
-  void _select(String id) {
-    if (_busy || _placing || _draft != null || _editor.text.isNotEmpty) {
-      return;
-    }
-    setState(() => _resetSelection(id));
+  void _select(String? id) {
+    if (_saving || _adding || id == _selected) return;
+    if (id == null) _focus.unfocus();
+    setState(() {
+      if (_selected != null && _editor.text.trim().isNotEmpty) {
+        _drafts[_selected!] = (
+          value: _editor.value.copyWith(composing: TextRange.empty),
+          request: _requestId,
+          error: _writeError,
+        );
+      }
+      _show(id);
+    });
+    unawaited(_markSeen(_pins));
+  }
+
+  void _startPin() {
+    setState(() => _placing = true);
+    _positionFocus.requestFocus();
   }
 
   void _position(Offset point) {
-    if (!_placing || _busy) return;
     setState(() {
       _draft = point;
       _placing = false;
       _requestId = null;
+      _writeError = null;
     });
     _focus.requestFocus();
+  }
+
+  Future<bool> _discard() async {
+    final s = AppLocalizations.of(context);
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(s.photoDiscardTitle),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(s.photoDiscard),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> _back() async {
+    if (_saving) return;
+    if (_selected != null) {
+      _select(null);
+    } else if (_adding) {
+      if (_editor.text.trim().isNotEmpty && !await _discard()) return;
+      if (!mounted || !_adding) return;
+      _focus.unfocus();
+      setState(() => _show(null));
+    } else if (_drafts.isEmpty || await _discard()) {
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
+  void _sent(String request) {
+    _lastSent = request;
+    final target = _selected ?? request;
+    _drafts.remove(target);
+    _show(target);
+    unawaited(_markSeen(_pins));
+    final summaries = photoNoteSummariesProvider(_room);
+    if (ref.exists(summaries)) ref.read(summaries).refresh();
   }
 
   Future<void> _save() async {
     final body = _editor.text.trim(), draft = _draft;
     if (!_canEdit ||
-        _busy ||
+        _saving ||
         body.isEmpty ||
         (draft == null && _selected == null)) {
       return;
     }
     final id = _requestId ??= const Uuid().v4();
-    setState(() => _busy = true);
+    setState(() {
+      _saving = true;
+      _writeError = null;
+    });
     try {
-      await _fetch(
-        replyTo: draft == null ? _selected : null,
-        write: {
-          'requestId': id,
-          'body': body,
-          if (draft != null) ...{'x': draft.dx, 'y': draft.dy},
-        },
+      await _feed!.post(_selected, {
+        'requestId': id,
+        'body': body,
+        if (draft != null) ...{'x': draft.dx, 'y': draft.dy},
+      });
+      if (!mounted || _feed!.stopped) return;
+      if (!_posted(id)) throw const FormatException();
+      setState(() => _sent(id));
+    } on Object catch (e) {
+      if (!mounted || _feed!.stopped) return;
+      setState(
+        () => _writeError = e is OwnTalkExtensionsException
+            ? e.statusCode ?? 0
+            : 0,
       );
-      if (mounted) {
-        setState(() => _resetSelection(draft == null ? _selected : id));
-      }
-    } catch (e) {
-      _recordFailure(e);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context);
-    final names = ref
-        .watch(
-          callParticipantNamesProvider((
-            accountId: widget.photo.account.id,
-            roomToken: widget.photo.target.room,
-          )),
-        )
-        .valueOrNull;
-    String signature(_PhotoEntry entry) {
-      final name = names?['actor:users:${entry.author}'] ?? entry.author;
-      final written = entry.createdAt;
-      if (written == null) return name;
-      final at = DateTime.fromMillisecondsSinceEpoch(written * 1000);
-      final dates = MaterialLocalizations.of(context);
-      final time = dates.formatTimeOfDay(
-        TimeOfDay.fromDateTime(at),
-        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-      );
-      return '$name · ${dates.formatShortDate(at)} $time';
-    }
-
+    final names = ref.watch(callParticipantNamesProvider(_room)).valueOrNull;
     final image = _image, pin = _pin;
-    final editorOpen = _draft != null || pin != null;
-    final error = _error;
-    final controls = ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (error != null) ...[
-          Text(
-            error == 409
-                ? s.photoChanged
-                : error == 404
-                ? s.photoNoAccess
-                : error == 422
-                ? s.photoNotesFull
-                : s.roomToolLoadFailure,
-          ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              onPressed: _busy
-                  ? null
-                  : _version == null
-                  ? _load
-                  : _refresh,
-              icon: const Icon(Icons.refresh),
-              label: Text(s.photoLoadAgain),
-            ),
-          ),
-        ],
-        if (image != null && error == null && !editorOpen && !_placing) ...[
-          if (_canEdit)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.icon(
-                onPressed: _busy
-                    ? null
-                    : () {
-                        setState(() {
-                          _resetSelection();
-                          _placing = true;
-                        });
-                        _positionFocus.requestFocus();
-                      },
-                icon: const Icon(Icons.add_location_alt_outlined),
-                label: Text(s.photoAddPin),
-              ),
-            ),
-          const SizedBox(height: 12),
-          Text(_pins.isEmpty ? s.photoNoPins : s.photoChoosePin),
-          for (var i = 0; i < _pins.length; i++)
-            ListTile(
-              leading: Text('${i + 1}'),
-              title: Text(_pins[i].entry.body),
-              subtitle: Text(signature(_pins[i].entry)),
-              trailing: _pins[i].replies.isEmpty
-                  ? null
-                  : Text('${_pins[i].replies.length}'),
-              onTap: () => _select(_pins[i].entry.id),
-            ),
-        ],
-        if (_placing)
-          Text(
-            s.photoPickPoint,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        if (pin != null) ...[
-          Text(
-            '${s.photoPin} ${_pins.indexOf(pin) + 1}',
-            style: Theme.of(context).textTheme.labelLarge,
-          ),
-          for (final entry in [pin.entry, ...pin.replies])
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    signature(entry),
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
-                  SelectableText(entry.body),
-                ],
-              ),
-            ),
-        ],
-        if (editorOpen && (_canEdit || _editor.text.isNotEmpty))
-          TextField(
-            controller: _editor,
-            readOnly: _busy || !_canEdit,
-            focusNode: _focus,
-            maxLength: 2000,
-            minLines: 1,
-            maxLines: 4,
-            onChanged: (_) => setState(() => _requestId = null),
-            decoration: InputDecoration(
-              labelText: _draft == null ? s.photoReplyText : s.photoNoteText,
-            ),
-          ),
-        if (_placing || editorOpen)
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton(
-                onPressed: _busy ? null : () => setState(_resetSelection),
-                child: Text(
-                  editorOpen && _editor.text.isEmpty && _draft == null
-                      ? s.close
-                      : s.cancel,
-                ),
-              ),
-              if (editorOpen && _canEdit)
-                FilledButton.icon(
-                  key: Key(
-                    _draft == null ? 'photo-send-reply' : 'photo-save-pin',
-                  ),
-                  onPressed: _busy || _editor.text.trim().isEmpty
-                      ? null
-                      : _save,
-                  icon: const Icon(Icons.send_rounded),
-                  label: Text(
-                    _draft == null ? s.photoReplyText : s.photoAddPin,
-                  ),
-                ),
-            ],
-          ),
-      ],
-    );
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final editing = _draft != null || pin != null;
+    final title = pin != null
+        ? '${s.photoPin} ${_pins.indexOf(pin) + 1}'
+        : _adding
+        ? s.photoAddPin
+        : s.photoNotes;
+    final canLeave = !_saving && !_adding && pin == null && _drafts.isEmpty;
     final canvas = image == null
-        ? Center(
-            child: _busy
-                ? const CircularProgressIndicator()
-                : const Icon(Icons.image_not_supported_outlined),
-          )
+        ? null
         : _PhotoCanvas(
             image: image,
+            showZoom: !keyboard,
             pins: _pins,
             selected: _selected,
             draft: _draft,
             placing: _placing,
             focusNode: _positionFocus,
             transform: _transform,
-            onPick: _position,
-            onSelect: _select,
+            onPick: !_saving && _canEdit && pin == null ? _position : null,
+            onSelect: _saving || _adding ? null : _select,
           );
-    return Scaffold(
-      appBar: AppBar(
-        title: Tooltip(message: widget.photo.name, child: Text(s.photoNotes)),
-        actions: [
-          if (_version != null)
-            IconButton(
-              onPressed: _busy ? null : _refresh,
-              tooltip: s.refresh,
-              icon: const Icon(Icons.refresh),
+    final panel = _panel(
+      context,
+      names ?? const {},
+      editing && (_canEdit || _editor.text.isNotEmpty)
+          ? _PhotoComposer(
+              controller: _editor,
+              focus: _focus,
+              adding: _adding,
+              enabled: _canEdit,
+              sending: _saving,
+              onChanged: () {
+                ref.read(windowActivityProvider)?.recordInteraction();
+                _requestId = null;
+                if (_writeError != null) setState(() => _writeError = null);
+              },
+              onSend: _save,
+            )
+          : null,
+    );
+    return PopScope<void>(
+      canPop: canLeave,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_back());
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              unawaited(_back()),
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              tooltip: pin != null
+                  ? s.photoBackToPins
+                  : MaterialLocalizations.of(context).backButtonTooltip,
+              onPressed: _saving ? null : _back,
+              icon: Badge(
+                isLabelVisible: pin != null && _unread.isNotEmpty,
+                child: const BackButtonIcon(),
+              ),
             ),
-        ],
-      ),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            if (box.maxWidth >= 700) {
-              return Row(
+            title: Tooltip(
+              message: widget.photo.name,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: canvas),
-                  const VerticalDivider(width: 1),
-                  SizedBox(width: 310, child: controls),
+                  Text(title),
+                  if (pin != null &&
+                      pin.replies.isNotEmpty &&
+                      MediaQuery.textScalerOf(context).scale(14) < 18)
+                    Text(
+                      s.photoPinRepliesCount(pin.replies.length),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                 ],
-              );
-            }
-            return Column(
-              children: [
-                Expanded(flex: 6, child: canvas),
-                const Divider(height: 1),
-                Expanded(flex: 4, child: controls),
-              ],
-            );
-          },
+              ),
+            ),
+            actions: [
+              if (_adding)
+                TextButton(
+                  onPressed: _saving ? null : _back,
+                  child: Text(s.cancel),
+                )
+              else if (image != null)
+                IconButton(
+                  onPressed: _feed?.refresh,
+                  tooltip: s.refresh,
+                  icon: const Icon(Icons.refresh),
+                ),
+            ],
+          ),
+          body: SafeArea(
+            child: canvas == null
+                ? panel
+                : LayoutBuilder(
+                    builder: (context, box) {
+                      if (box.maxWidth >= 700 ||
+                          (box.maxWidth >= 560 && box.maxHeight < 360)) {
+                        return Row(
+                          children: [
+                            Expanded(child: canvas),
+                            const VerticalDivider(width: 1),
+                            SizedBox(
+                              width: (box.maxWidth * .36).clamp(300, 440),
+                              child: panel,
+                            ),
+                          ],
+                        );
+                      }
+                      final height = box.maxHeight;
+                      final share = keyboard ? (_adding ? .5 : .34) : .50;
+                      final limit = (height - 150).clamp(0.0, height);
+                      final naturalHeight =
+                          box.maxWidth * image!.height / image.width;
+                      final preferred = naturalHeight + (keyboard ? 0 : 56);
+                      final pictureHeight = preferred.clamp(
+                        (height * .30).clamp(0.0, limit),
+                        (height * share).clamp(0.0, limit),
+                      );
+                      return Column(
+                        children: [
+                          SizedBox(height: pictureHeight, child: canvas),
+                          Expanded(child: panel),
+                        ],
+                      );
+                    },
+                  ),
+          ),
         ),
       ),
     );

@@ -1,31 +1,22 @@
 part of 'photo_notes.dart';
 
-typedef _PhotoPinsKey = ({String account, PhotoNoteTarget photo});
-
-/// The pins of the photo's current version, for drawing them over it.
-final _photoPins = FutureProvider.autoDispose.family<List<_Pin>, _PhotoPinsKey>(
-  (ref, key) async {
-    if (!await ref.watch(_support(key.account).future)) return const [];
-    final photo = key.photo;
-    final response = await ref
-        .watch(ownTalkExtensionsServiceProvider)
-        .featureRequest(
-          accountId: key.account,
-          feature: _feature,
-          path: [
-            'room',
-            photo.room,
-            'photo',
-            '${photo.message}',
-            '${photo.file}',
-            'notes',
-          ],
-        );
-    return [
-      for (final pin in response['notes'] as List) _Pin.fromJson(pin as Map),
-    ];
-  },
-);
+// A covered viewer leaves polling to the versioned discussion on top of it.
+List<_Pin> _viewerPins(BuildContext context, WidgetRef ref, NotedPhoto photo) {
+  if (ModalRoute.isCurrentOf(context) == false ||
+      ref.watch(_support(photo.account.id)).valueOrNull != true) {
+    return const [];
+  }
+  return ref
+          .watch(
+            _discussion((
+              account: photo.account.id,
+              photo: photo.target,
+              version: null,
+            )),
+          )
+          .pins ??
+      const [];
+}
 
 /// Draws the pins of [photo] over [child], which has to be exactly the picture.
 class PhotoPinsOverlay extends ConsumerWidget {
@@ -36,11 +27,7 @@ class PhotoPinsOverlay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pins =
-        ref
-            .watch(_photoPins((account: photo.account.id, photo: photo.target)))
-            .valueOrNull ??
-        const [];
+    final pins = _viewerPins(context, ref, photo);
     if (pins.isEmpty) return child;
     return Stack(
       fit: StackFit.passthrough,
@@ -85,10 +72,8 @@ class PhotoPinsToggle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = AppLocalizations.of(context);
-    final pins = ref
-        .watch(_photoPins((account: photo.account.id, photo: photo.target)))
-        .valueOrNull;
-    if (pins == null || pins.isEmpty) return const SizedBox.shrink();
+    final pins = _viewerPins(context, ref, photo);
+    if (pins.isEmpty) return const SizedBox.shrink();
     return IconButton(
       key: const Key('photo-pins-toggle'),
       color: Colors.white,
@@ -103,6 +88,8 @@ class PhotoPinsToggle extends ConsumerWidget {
 
 /// One numbered pin at [point], a fraction of [size], the photo it sits on.
 class _PhotoPinMark extends StatelessWidget {
+  static const diameter = 40.0;
+
   const _PhotoPinMark({
     super.key,
     required this.point,
@@ -121,12 +108,9 @@ class _PhotoPinMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = '${AppLocalizations.of(context).photoPin} $label';
-    final diameter = 40.0.clamp(0.0, size.shortestSide);
-    return Positioned(
-      left: point.dx * size.width - diameter / 2,
-      top: point.dy * size.height - diameter / 2,
-      width: diameter,
-      height: diameter,
+    final color = selected ? Colors.amber.shade800 : Colors.indigo.shade700;
+    final button = IgnorePointer(
+      ignoring: onTap == null,
       child: Semantics(
         button: onTap != null,
         label: name,
@@ -134,24 +118,53 @@ class _PhotoPinMark extends StatelessWidget {
           message: name,
           child: IconButton.filled(
             style: IconButton.styleFrom(
-              backgroundColor: selected
-                  ? Colors.amber.shade800
-                  : Colors.indigo.shade700,
+              backgroundColor: color,
+              disabledBackgroundColor: color,
               foregroundColor: Colors.white,
               side: const BorderSide(color: Colors.white, width: 2),
               padding: EdgeInsets.zero,
             ),
             onPressed: onTap,
-            icon: Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
+            icon: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
         ),
       ),
+    );
+
+    // Both the viewer and the editor zoom the photo beneath the marker.
+    final transform = context
+        .findAncestorWidgetOfExactType<InteractiveViewer>()
+        ?.transformationController;
+    Widget position(double scale, Widget child) {
+      final side = (diameter / scale).clamp(0.0, size.shortestSide);
+      double start(double fraction, double length) =>
+          (fraction * length - side / 2).clamp(0.0, length - side);
+      return Positioned(
+        left: start(point.dx, size.width),
+        top: start(point.dy, size.height),
+        width: side,
+        height: side,
+        child: FittedBox(
+          child: SizedBox.square(dimension: diameter, child: child),
+        ),
+      );
+    }
+
+    if (transform == null) return position(1, button);
+    return ValueListenableBuilder<Matrix4>(
+      valueListenable: transform,
+      child: button,
+      builder: (_, matrix, child) =>
+          position(matrix.getMaxScaleOnAxis(), child!),
     );
   }
 }

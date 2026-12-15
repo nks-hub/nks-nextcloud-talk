@@ -1,5 +1,46 @@
 part of 'photo_notes.dart';
 
+// A second note can be an edit to a row far outside the viewport.
+AsyncValue<List<CachedChatMessage>> watchMessagesWithPhotoNotes(
+  WidgetRef ref,
+  ChatRoomProviderKey key,
+  ChatMessage? Function(CachedChatMessage) parse,
+) {
+  final messages = chatMessagesProvider(key);
+  ref.listen(messages, (before, after) {
+    final old = before?.valueOrNull, rows = after.asData?.value;
+    if (old == null || rows == null || identical(old, rows)) return;
+    final signal = photoNoteSignalsProvider((
+      accountId: key.accountId,
+      roomToken: key.roomToken,
+    ));
+    if (!ref.exists(signal)) return;
+    final markers = {
+      for (final m in old)
+        if (m.referenceId.startsWith(PhotoNoteMessage.referencePrefix))
+          m.messageId: m.rawJson,
+    };
+    for (final row in rows.reversed) {
+      if (!row.referenceId.startsWith(PhotoNoteMessage.referencePrefix)) {
+        continue;
+      }
+      final previous = markers[row.messageId];
+      if (previous == row.rawJson ||
+          (previous == null &&
+              old.isNotEmpty &&
+              row.messageId <= old.last.messageId)) {
+        continue;
+      }
+      final message = parse(row);
+      if (message != null && PhotoNoteMessage.tryParse(message) != null) {
+        ref.read(signal).emit();
+        return;
+      }
+    }
+  });
+  return ref.watch(messages);
+}
+
 const _summaryFeature = 'chat.photoNotesSummary';
 const _summaryBatch = 25;
 
@@ -64,7 +105,10 @@ final photoNoteSummariesProvider = Provider.autoDispose
             ),
         };
       })..active = ref.read(windowActiveProvider);
+      final signals = ref.watch(photoNoteSignalsProvider(room));
+      signals.addListener(notes.refresh);
       ref
+        ..onDispose(() => signals.removeListener(notes.refresh))
         ..listen(windowActiveProvider, (_, active) => notes.active = active)
         ..onDispose(notes.dispose);
       return notes;

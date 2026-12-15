@@ -4879,6 +4879,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get photoPickPoint => 'Tap a spot on the photo';
 
   @override
+  String get photoMovePin => 'Tap another spot to move the pin';
+
+  @override
+  String get photoDraft => 'Draft';
+
+  @override
+  String get photoDiscardTitle => 'Discard unsent notes?';
+
+  @override
+  String get photoDiscard => 'Discard';
+
+  @override
+  String get photoSyncFailed => 'Couldn’t update notes. Retrying…';
+
+  @override
+  String get photoSendFailed => 'Couldn’t confirm delivery. Try sending again.';
+
+  @override
+  String get photoBackToPins => 'All pins';
+
+  @override
   String get photoNoteText => 'What do you want to point out?';
 
   @override

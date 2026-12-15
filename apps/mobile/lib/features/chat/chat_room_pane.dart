@@ -670,7 +670,7 @@ final class _ChatRoomPaneState extends ConsumerState<ChatRoomPane>
       if (_jumpDeferred) _startPendingJump();
     });
     final interactionKey = _key;
-    final messagesValue = ref.watch(chatMessagesProvider(_key));
+    final messagesValue = _watchTimeline(ref, _key);
     _refreshOnAppearanceMarkers(messagesValue.valueOrNull);
     _refreshUnresolvedFileShares(messagesValue.valueOrNull);
     final operationsValue = ref.watch(textSendOperationsProvider(_key));

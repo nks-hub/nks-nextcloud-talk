@@ -8714,6 +8714,48 @@ abstract class AppLocalizations {
   /// **'Tap a spot on the photo'**
   String get photoPickPoint;
 
+  /// No description provided for @photoMovePin.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap another spot to move the pin'**
+  String get photoMovePin;
+
+  /// No description provided for @photoDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get photoDraft;
+
+  /// No description provided for @photoDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard unsent notes?'**
+  String get photoDiscardTitle;
+
+  /// No description provided for @photoDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get photoDiscard;
+
+  /// No description provided for @photoSyncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t update notes. Retrying…'**
+  String get photoSyncFailed;
+
+  /// No description provided for @photoSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t confirm delivery. Try sending again.'**
+  String get photoSendFailed;
+
+  /// No description provided for @photoBackToPins.
+  ///
+  /// In en, this message translates to:
+  /// **'All pins'**
+  String get photoBackToPins;
+
   /// No description provided for @photoNoteText.
   ///
   /// In en, this message translates to:

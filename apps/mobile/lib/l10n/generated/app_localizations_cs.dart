@@ -4893,6 +4893,28 @@ class AppLocalizationsCs extends AppLocalizations {
   String get photoPickPoint => 'Klepni na místo na fotce';
 
   @override
+  String get photoMovePin => 'Klepnutím na jiné místo značku přesuneš';
+
+  @override
+  String get photoDraft => 'Rozepsáno';
+
+  @override
+  String get photoDiscardTitle => 'Zahodit neodeslané poznámky?';
+
+  @override
+  String get photoDiscard => 'Zahodit';
+
+  @override
+  String get photoSyncFailed => 'Poznámky se nenačetly. Zkouším to znovu…';
+
+  @override
+  String get photoSendFailed =>
+      'Odeslání se nepodařilo potvrdit. Zkus to znovu.';
+
+  @override
+  String get photoBackToPins => 'Všechny značky';
+
+  @override
   String get photoNoteText => 'Na co chceš upozornit?';
 
   @override
