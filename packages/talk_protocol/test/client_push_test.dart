@@ -80,6 +80,35 @@ void main() {
     });
   });
 
+  group('parseOwnTalkPhotoNotesFrame', () {
+    test('reads a room token without raising a notification', () {
+      const frame = '  owntalk_photo_notes  {"token":"abc123xy"}\n';
+      expect(parseOwnTalkPhotoNotesFrame(frame)?.value, 'abc123xy');
+      expect(parseClientPushFrame(frame), isNull);
+      expect(parseOwnTalkRoomSettingsFrame(frame), isNull);
+    });
+
+    test('ignores malformed frames and payloads beyond a room token', () {
+      final padding = ' ' * 300;
+      for (final frame in <String>[
+        'notify_notification',
+        'owntalk_room_settings {"token":"abc123xy","revision":2}',
+        'owntalk_photo_notes_v2 {"token":"abc123xy"}',
+        'owntalk_photo_notes',
+        'owntalk_photo_notes {"token":"abc123xy"',
+        'owntalk_photo_notes []',
+        'owntalk_photo_notes {}',
+        'owntalk_photo_notes {"token":7}',
+        'owntalk_photo_notes {"token":"abc"}',
+        'owntalk_photo_notes {"token":"abc 123"}',
+        'owntalk_photo_notes {"token":"abc123xy","accountId":"other"}',
+        'owntalk_photo_notes {"token":"abc123xy"$padding}',
+      ]) {
+        expect(parseOwnTalkPhotoNotesFrame(frame), isNull, reason: frame);
+      }
+    });
+  });
+
   group('parseOwnTalkRoomSettingsFrame', () {
     test('reads the room token and the revision', () {
       final signal = parseOwnTalkRoomSettingsFrame(

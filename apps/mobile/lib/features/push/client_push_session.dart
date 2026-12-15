@@ -82,7 +82,12 @@ final class ClientPushException implements Exception {
 /// pre-auth token over the authenticated HTTPS API and only that token is
 /// sent, which is exactly the flow `notify_push` documents.
 final class ClientPushSession {
-  ClientPushSession._(this._socket, this.events, this.roomSettingsSignals);
+  ClientPushSession._(
+    this._socket,
+    this.events,
+    this.roomSettingsSignals,
+    this.photoNotesSignals,
+  );
 
   final ClientPushSocket _socket;
 
@@ -93,6 +98,9 @@ final class ClientPushSession {
   /// Separate from [events] because they carry a payload the wake-up enum
   /// cannot.
   final Stream<OwnTalkRoomSettingsSignal> roomSettingsSignals;
+
+  /// Room tokens from validated photo note hints after the handshake.
+  final Stream<ConversationToken> photoNotesSignals;
 
   static Future<ClientPushSession> open({
     required ClientPushConnector connector,
@@ -129,19 +137,13 @@ final class ClientPushSession {
     }
     final controller = StreamController<ClientPushEvent>.broadcast();
     final signals = StreamController<OwnTalkRoomSettingsSignal>.broadcast();
+    final photoNotes = StreamController<ConversationToken>.broadcast();
     final authenticated = Completer<void>();
     late final StreamSubscription<String> subscription;
 
     subscription = socket.frames.listen(
       (frame) {
         final event = parseClientPushFrame(frame);
-        if (event == null) {
-          final signal = parseOwnTalkRoomSettingsFrame(frame);
-          if (signal != null && authenticated.isCompleted) {
-            signals.add(signal);
-          }
-          return;
-        }
         if (event == ClientPushEvent.authenticated) {
           if (!authenticated.isCompleted) {
             authenticated.complete();
@@ -153,7 +155,19 @@ final class ClientPushSession {
           // token; treating it as data would report a live channel that is not.
           return;
         }
-        controller.add(event);
+        if (event != null) {
+          controller.add(event);
+          return;
+        }
+        final settings = parseOwnTalkRoomSettingsFrame(frame);
+        if (settings != null) {
+          signals.add(settings);
+          return;
+        }
+        final room = parseOwnTalkPhotoNotesFrame(frame);
+        if (room != null) {
+          photoNotes.add(room);
+        }
       },
       onError: (Object error, StackTrace stackTrace) {
         if (!authenticated.isCompleted) {
@@ -174,6 +188,7 @@ final class ClientPushSession {
         }
         controller.close();
         signals.close();
+        photoNotes.close();
       },
     );
 
@@ -194,11 +209,17 @@ final class ClientPushSession {
       await _release(subscription, socket);
       await controller.close();
       await signals.close();
+      await photoNotes.close();
       throw const ClientPushException(ClientPushFailure.rejected);
     }
 
     unawaited(controller.done.then((_) => _release(subscription, socket)));
-    return ClientPushSession._(socket, controller.stream, signals.stream);
+    return ClientPushSession._(
+      socket,
+      controller.stream,
+      signals.stream,
+      photoNotes.stream,
+    );
   }
 
   Future<void> close() => _release(null, _socket);

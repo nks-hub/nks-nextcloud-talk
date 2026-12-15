@@ -73,9 +73,10 @@ void main() {
     expect(received, contains(ClientPushEvent.notification));
   });
 
-  test('room settings frames arrive as signals only after the handshake and '
+  test('room hints arrive as signals only after the handshake and '
       'only when well formed', () async {
     const frame = 'owntalk_room_settings {"token":"abc123xy","revision":4}';
+    const photoFrame = 'owntalk_photo_notes {"token":"zzz999yy"}';
     final socket = _FakeSocket();
     final opening = ClientPushSession.open(
       connector: _FakeConnector(socket),
@@ -84,25 +85,32 @@ void main() {
     );
     await Future<void>.delayed(Duration.zero);
     socket.emit(frame);
+    socket.emit(photoFrame);
     socket.emit('authenticated');
     final session = await opening;
 
     final signals = <OwnTalkRoomSettingsSignal>[];
+    final photos = <ConversationToken>[];
     final events = <ClientPushEvent>[];
     final signalSubscription = session.roomSettingsSignals.listen(signals.add);
+    final photoSubscription = session.photoNotesSignals.listen(photos.add);
     final eventSubscription = session.events.listen(events.add);
     socket.emit('owntalk_room_settings {"token":"abc123xy"');
     socket.emit('owntalk_room_settings {"token":"abc123xy","revision":-2}');
     socket.emit(frame);
+    socket.emit('owntalk_photo_notes {"token":null}');
+    socket.emit(photoFrame);
     socket.emit('notify_notification');
     await Future<void>.delayed(Duration.zero);
     await signalSubscription.cancel();
+    await photoSubscription.cancel();
     await eventSubscription.cancel();
     await session.close();
 
     expect(signals, hasLength(1));
     expect(signals.single.roomToken.value, 'abc123xy');
     expect(signals.single.revision, 4);
+    expect(photos.single.value, 'zzz999yy');
     expect(events, <ClientPushEvent>[ClientPushEvent.notification]);
   });
 

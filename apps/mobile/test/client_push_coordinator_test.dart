@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextcloudtalk/data/credential_vault.dart';
+import 'package:nextcloudtalk/features/chat/media/photo_note_signals.dart';
 import 'package:nextcloudtalk/features/push/client_push_coordinator.dart';
 import 'package:nextcloudtalk/features/push/client_push_session.dart';
 import 'package:nextcloudtalk/network/nextcloud_api.dart';
@@ -184,6 +186,71 @@ void main() {
     await _settle();
     expect(received, hasLength(2));
     await coordinator.dispose();
+  });
+
+  test('photo hints reach only active listeners of the originating account '
+      'and room without a wake-up or replay', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final ref = container.read(Provider<Ref>((ref) => ref));
+    final received = <String>[];
+    ProviderSubscription<PhotoNoteSignals> watch(String account, String token) {
+      final subscription = container.listen(
+        photoNoteSignalsProvider((accountId: account, roomToken: token)),
+        (_, _) {},
+      );
+      subscription.read().addListener(() => received.add('$account:$token'));
+      return subscription;
+    }
+
+    final connector = _Connector();
+    final woken = <String>[];
+    final coordinator = ClientPushCoordinator(
+      resolve: (_, _) async => _endpoints(),
+      fetchToken: (_, _, _) async => 'token',
+      connector: connector,
+      onWakeUp: woken.add,
+      onPhotoNotes: (account, room) =>
+          deliverPhotoNoteSignal(ref, account, room),
+    );
+    addTearDown(coordinator.dispose);
+    coordinator.follow('account-a');
+    await _settle();
+    coordinator.follow('account-b');
+    await _settle();
+    expect(woken, ['account-a', 'account-b']);
+    woken.clear();
+
+    watch('account-a', 'abc123xy');
+    watch('account-b', 'zzz999yy');
+    const target = (accountId: 'account-b', roomToken: 'abc123xy');
+    const frame = 'owntalk_photo_notes {"token":"abc123xy"}';
+    connector.sockets[1].emit(frame);
+    await _settle();
+    expect(container.exists(photoNoteSignalsProvider(target)), isFalse);
+    final active = watch(target.accountId, target.roomToken);
+    await _settle();
+    expect(received, isEmpty);
+
+    connector.sockets[1].emit(frame);
+    await _settle();
+    expect(received, ['account-b:abc123xy']);
+    final second = watch(target.accountId, target.roomToken);
+    active.read().emit();
+    expect(received, List.filled(3, 'account-b:abc123xy'));
+    expect(woken, isEmpty);
+
+    await coordinator.unfollow('account-b');
+    connector.sockets[1].emit(frame);
+    connector.sockets[0].emit(frame);
+    await _settle();
+    expect(received, hasLength(4));
+    expect(received.last, 'account-a:abc123xy');
+
+    active.close();
+    second.close();
+    await container.pump();
+    expect(container.exists(photoNoteSignalsProvider(target)), isFalse);
   });
 
   test('a failing room settings callback does not take the channel down',

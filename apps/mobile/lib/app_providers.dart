@@ -61,6 +61,7 @@ import 'features/chat/message_translation_service.dart';
 import 'features/chat/references/reference_resolver.dart';
 import 'features/chat/location_share_service.dart';
 import 'features/chat/media/chat_attachment_opener.dart';
+import 'features/chat/media/photo_note_signals.dart';
 import 'features/chat/media/photo_notes.dart' show photoNoteSeenStoreProvider;
 import 'features/chat/place_search_service.dart';
 import 'features/chat/poll_service.dart';
@@ -470,18 +471,12 @@ final clientPushCoordinatorProvider = Provider<ClientPushCoordinator?>((ref) {
     connector: const IoClientPushConnector(),
     onRoomSettings: (accountId, signal) =>
         deliverOwnTalkRoomSettingsSignal(ref, accountId, signal),
+    onPhotoNotes: (accountId, roomToken) =>
+        deliverPhotoNoteSignal(ref, accountId, roomToken),
     onWakeUp: (accountId) => unawaited(
-      // `unawaited` marks the future as deliberately not awaited; it does not
-      // handle its failure. A sync that failed here escaped to the zone and
-      // was reported as a fatal crash - seen on build 7 as a plain
-      // "network" code, moments after the device fell back to cellular.
-      // The push transport already treats the same codes as retryable, so
-      // swallowing them here keeps the two wake-up paths consistent. A
-      // non-transient outcome such as re-login is already written to the
-      // account row, which is what the UI reads, so it has nowhere else to
-      // go either (seen as a fatal `reauthenticationRequired` on build 47).
-      // Anything the service did not classify still surfaces with its own
-      // stack.
+      // Unhandled sync errors used to surface as fatal crashes on wake-up.
+      // The push transport retries network errors. The service records
+      // re-login requests on the account row. Keep unexpected errors visible.
       ref
           .read(conversationSyncServiceProvider)
           .sync(accountId)

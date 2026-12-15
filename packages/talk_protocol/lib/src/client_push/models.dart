@@ -109,6 +109,9 @@ ClientPushEvent? parseClientPushFrame(String frame) {
 /// after every successful write of a conversation's shared settings.
 const String ownTalkRoomSettingsFrameName = 'owntalk_room_settings';
 
+/// Sent when photo annotations in the room may have changed.
+const String ownTalkPhotoNotesFrameName = 'owntalk_photo_notes';
+
 /// `owntalk_room_settings {"token":"<roomToken>","revision":<int>}`: the
 /// shared settings of [roomToken] reached [revision] on the server.
 ///
@@ -131,12 +134,34 @@ final class OwnTalkRoomSettingsSignal {
 /// for one whose body is oversized, not a JSON object, or lacks a valid room
 /// token and a non-negative integer revision.
 OwnTalkRoomSettingsSignal? parseOwnTalkRoomSettingsFrame(String frame) {
+  final room = _parseOwnTalkRoomFrame(frame, ownTalkRoomSettingsFrameName);
+  if (room == null) {
+    return null;
+  }
+  final revision = room.body['revision'];
+  if (revision is! int || revision < 0) {
+    return null;
+  }
+  return OwnTalkRoomSettingsSignal(roomToken: room.token, revision: revision);
+}
+
+/// A photo note hint carries only the room token. The socket identifies
+/// the account, and the client fetches the notes through the regular API.
+ConversationToken? parseOwnTalkPhotoNotesFrame(String frame) {
+  final room = _parseOwnTalkRoomFrame(frame, ownTalkPhotoNotesFrameName);
+  return room != null && room.body.length == 1 ? room.token : null;
+}
+
+({ConversationToken token, Map<String, Object?> body})? _parseOwnTalkRoomFrame(
+  String frame,
+  String name,
+) {
   final trimmed = frame.trim();
   if (trimmed.isEmpty || trimmed.length > 256) {
     return null;
   }
   final split = trimmed.indexOf(RegExp(r'\s'));
-  if (split < 0 || trimmed.substring(0, split) != ownTalkRoomSettingsFrameName) {
+  if (split < 0 || trimmed.substring(0, split) != name) {
     return null;
   }
   final Object? body;
@@ -148,14 +173,10 @@ OwnTalkRoomSettingsSignal? parseOwnTalkRoomSettingsFrame(String frame) {
   if (body is! Map<String, Object?>) {
     return null;
   }
-  final revision = body['revision'];
-  if (revision is! int || revision < 0) {
-    return null;
-  }
   try {
-    return OwnTalkRoomSettingsSignal(
-      roomToken: ConversationToken.parse(body['token'], path: r'$.token'),
-      revision: revision,
+    return (
+      token: ConversationToken.parse(body['token'], path: r'$.token'),
+      body: body,
     );
   } on TalkProtocolException {
     return null;

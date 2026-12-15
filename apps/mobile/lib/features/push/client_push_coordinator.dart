@@ -30,6 +30,7 @@ final class ClientPushCoordinator {
     required void Function(String accountId) onWakeUp,
     void Function(String accountId, OwnTalkRoomSettingsSignal signal)?
     onRoomSettings,
+    void Function(String accountId, ConversationToken roomToken)? onPhotoNotes,
     Duration firstRetry = const Duration(seconds: 2),
     Duration maximumRetry = const Duration(minutes: 5),
     Duration minimumSessionAge = const Duration(seconds: 5),
@@ -39,6 +40,7 @@ final class ClientPushCoordinator {
        _connector = connector,
        _onWakeUp = onWakeUp,
        _onRoomSettings = onRoomSettings,
+       _onPhotoNotes = onPhotoNotes,
        _firstRetry = firstRetry,
        _maximumRetry = maximumRetry,
        _minimumSessionAge = minimumSessionAge,
@@ -62,6 +64,8 @@ final class ClientPushCoordinator {
   final void Function(String accountId) _onWakeUp;
   final void Function(String accountId, OwnTalkRoomSettingsSignal signal)?
   _onRoomSettings;
+  final void Function(String accountId, ConversationToken roomToken)?
+  _onPhotoNotes;
   final Duration _firstRetry;
   final Duration _maximumRetry;
   final Duration _minimumSessionAge;
@@ -169,13 +173,26 @@ final class ClientPushCoordinator {
         channel.sessionAge = Stopwatch()..start();
         // Bound to this session's account, so a signal can only ever reach a
         // room of the account whose socket carried it.
-        final signals = session.roomSettingsSignals.listen((signal) {
+        StreamSubscription<T> listenForHints<T>(
+          Stream<T> hints,
+          void Function(String, T)? deliver,
+        ) => hints.listen((signal) {
+          if (channel.stopped || drop.isCompleted) return;
           try {
-            _onRoomSettings?.call(accountId, signal);
+            deliver?.call(accountId, signal);
           } on Object {
             // A hint that could not be applied is not worth the channel.
           }
         });
+
+        final settings = listenForHints(
+          session.roomSettingsSignals,
+          _onRoomSettings,
+        );
+        final photoNotes = listenForHints(
+          session.photoNotesSignals,
+          _onPhotoNotes,
+        );
         try {
           while (!channel.stopped) {
             final hasEvent = await Future.any<bool>([
@@ -192,7 +209,8 @@ final class ClientPushCoordinator {
           }
         } finally {
           channel.sessionDrop = null;
-          await signals.cancel();
+          await settings.cancel();
+          await photoNotes.cancel();
           await events.cancel();
           if (drop.isCompleted) {
             channel.session = null;
