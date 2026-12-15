@@ -8,6 +8,14 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## 1.4.1 (142) - 15 December 2026
+
+- Tap a spot on a photo to start a note. Tap another spot to move the pin before sending it.
+- Switch between pins without losing a reply you are writing. The reply field stays above the keyboard, even in a long discussion.
+- New replies appear while you type. If you scroll up to read older replies, a counter shows how many have arrived.
+- OwnTalk Extensions 0.12 with notify_push tells the app when photo notes change. On older servers, an open discussion checks for updates every four seconds.
+- A slow refresh no longer blocks sending. After a network interruption, the app checks whether the server received your note.
+
 ## 1.4.0 (140) - 15 December 2026
 
 - A photo with notes shows it in the conversation: the number of pins and replies, the newest note and a dot while it is unread. A tap opens that note. In an album the numbers are on the photo they belong to.
