@@ -34,8 +34,8 @@
 
 | Platform | Where to get OwnTalk |
 | --- | --- |
-| Android | [Google Play closed testing](https://play.google.com/apps/testing/com.nkshub.nextcloudtalk), or download the APK from [GitHub Releases](https://github.com/nks-hub/nks-nextcloud-talk/releases/latest). |
-| iOS | Install the build through a TestFlight invitation. |
+| Android | Google Play production access has been granted; the public Play release is not available yet. Join [closed testing](https://play.google.com/apps/testing/com.nkshub.nextcloudtalk) or download the APK from [GitHub Releases](https://github.com/nks-hub/nks-nextcloud-talk/releases/latest). |
+| iOS | Download OwnTalk from the [App Store](https://apps.apple.com/app/owntalk/id6805831712). |
 | Windows | Download the Windows installer from [GitHub Releases](https://github.com/nks-hub/nks-nextcloud-talk/releases/latest). The installer is unsigned and SmartScreen may show a warning. |
 | macOS | Download and unpack the macOS ZIP from [GitHub Releases](https://github.com/nks-hub/nks-nextcloud-talk/releases/latest). It contains a Developer ID-signed, notarized app for Apple silicon and Intel Macs. |
 | Linux | Download the Linux desktop archive from [GitHub Releases](https://github.com/nks-hub/nks-nextcloud-talk/releases/latest). |
