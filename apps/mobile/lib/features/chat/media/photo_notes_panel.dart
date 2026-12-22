@@ -72,66 +72,90 @@ extension _PhotoPanel on _PhotoNotesScreenState {
         ? s.readOnlyConversation
         : null;
     final hint = _placing ? s.photoPickPoint : s.photoMovePin;
+    Widget banner(String text, {required bool tight}) => Material(
+      color: error == null
+          ? colors.surfaceContainerHigh
+          : colors.errorContainer,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: tight ? 0 : 6),
+        child: Row(
+          children: [
+            Icon(
+              error == null ? Icons.lock_outline : Icons.info_outline,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: theme.textTheme.bodySmall,
+                maxLines: tight ? 1 : 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return Column(
       children: [
-        if (notice != null)
-          Material(
-            color: error == null
-                ? colors.surfaceContainerHigh
-                : colors.errorContainer,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              child: Row(
-                children: [
-                  Icon(
-                    error == null ? Icons.lock_outline : Icons.info_outline,
-                    size: 18,
+        // The composer keeps its height above a keyboard. The rest gets what
+        // is left, which on a phone held sideways is a single line.
+        Flexible(
+          fit: _adding ? FlexFit.loose : FlexFit.tight,
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (notice != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: box.maxHeight),
+                    child: SingleChildScrollView(
+                      primary: false,
+                      child: banner(notice, tight: box.maxHeight < 48),
+                    ),
                   ),
-                  const SizedBox(width: 8),
+                if (_adding && notice == null)
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.add_location_alt_outlined,
+                              color: colors.primary,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                hint,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (!_adding)
                   Expanded(
-                    child: Text(
-                      notice,
-                      style: theme.textTheme.bodySmall,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: _opening
+                        ? const Center(child: CircularProgressIndicator())
+                        : pin == null
+                        ? _overview(context, names)
+                        : _PhotoThread(
+                            key: ValueKey(pin.entry.id),
+                            pin: pin,
+                            names: names,
+                            lastSent: _lastSent,
+                          ),
                   ),
-                ],
-              ),
+              ],
             ),
           ),
-        if (_adding && notice == null)
-          Flexible(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.add_location_alt_outlined,
-                      color: colors.primary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(hint, style: theme.textTheme.bodyMedium),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        if (!_adding)
-          Expanded(
-            child: pin == null
-                ? _overview(context, names)
-                : _PhotoThread(
-                    key: ValueKey(pin.entry.id),
-                    pin: pin,
-                    names: names,
-                    lastSent: _lastSent,
-                  ),
-          ),
+        ),
         ?composer,
       ],
     );
@@ -337,6 +361,7 @@ class _PhotoThreadState extends State<_PhotoThread> {
               style: original
                   ? theme.textTheme.titleSmall
                   : theme.textTheme.bodyMedium,
+              contextMenuBuilder: ClosableTextMenu.editable,
             ),
           ],
         ),
@@ -426,52 +451,101 @@ class _PhotoComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context);
-    final colors = Theme.of(context).colorScheme;
-    final compact =
-        MediaQuery.sizeOf(context).height < 600 ||
-        MediaQuery.textScalerOf(context).scale(16) > 22;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final height = MediaQuery.sizeOf(context).height;
+    final scaler = MediaQuery.textScalerOf(context);
+    final style = theme.textTheme.bodyLarge!;
+    final compact = height < 600 || scaler.scale(16) > 22;
+    // A phone held sideways, where the keyboard leaves room for one line.
+    final cramped = height < 480;
+    const inset = 12.0;
+    // One line high, not a one-line field: that would strip line breaks.
+    final line = scaler.scale(style.fontSize!) * style.height!;
     return Material(
       color: colors.surface,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: cramped ? 4 : 8,
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
-              child: Focus(
-                onKeyEvent: (_, event) => _key(context, event),
-                child: TextField(
-                  controller: controller,
-                  focusNode: focus,
-                  minLines: 1,
-                  maxLines: compact ? 1 : 3,
-                  maxLength: 2000,
-                  readOnly: sending || !enabled,
-                  onChanged: (_) => onChanged(),
-                  buildCounter:
-                      (
-                        _, {
-                        required currentLength,
-                        required isFocused,
-                        required maxLength,
-                      }) => currentLength < 1800
-                      ? null
-                      : Text('$currentLength / $maxLength'),
-                  decoration: InputDecoration(
-                    hintText: adding ? s.photoNoteText : s.photoReplyText,
-                    hintMaxLines: 1,
-                    filled: true,
-                    fillColor: colors.surfaceContainerHighest,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: compact
+                          ? (line + 2 * inset).ceilToDouble()
+                          : double.infinity,
                     ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(22),
-                      borderSide: BorderSide.none,
+                    child: Focus(
+                      onKeyEvent: (_, event) => _key(context, event),
+                      child: TextField(
+                        controller: controller,
+                        focusNode: focus,
+                        style: style,
+                        minLines: 1,
+                        maxLines: 3,
+                        maxLength: 2000,
+                        keyboardType: TextInputType.multiline,
+                        contextMenuBuilder: ClosableTextMenu.editable,
+                        // A read-only field would close the phone keyboard
+                        // on every send.
+                        readOnly: !enabled,
+                        inputFormatters: [
+                          if (sending)
+                            TextInputFormatter.withFunction((old, _) => old),
+                        ],
+                        onChanged: (_) => onChanged(),
+                        buildCounter:
+                            (
+                              _, {
+                              required currentLength,
+                              required isFocused,
+                              required maxLength,
+                            }) => null,
+                        decoration: InputDecoration(
+                          hintText: adding ? s.photoNoteText : s.photoReplyText,
+                          hintMaxLines: 1,
+                          filled: true,
+                          fillColor: colors.surfaceContainerHighest,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: inset,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(22),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  if (!cramped)
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: controller,
+                      builder: (_, value, _) {
+                        final length = value.text.characters.length;
+                        return length < 1800
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 4,
+                                  right: 16,
+                                ),
+                                child: Text(
+                                  '$length / 2000',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              );
+                      },
+                    ),
+                ],
               ),
             ),
             if (enabled) ...[

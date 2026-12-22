@@ -29,7 +29,7 @@ class _PhotoCanvas extends StatefulWidget {
 
 class _PhotoCanvasState extends State<_PhotoCanvas> {
   Offset _cursor = const Offset(.5, .5);
-  Size _viewport = Size.zero;
+  Size _viewport = Size.zero, _fitted = Size.zero;
   Rect _photo = Rect.zero;
   Offset? _target;
 
@@ -123,8 +123,10 @@ class _PhotoCanvasState extends State<_PhotoCanvas> {
     final marker = widget.draft ?? (widget.placing ? _cursor : null);
     final target = marker ?? selected?.point;
     // Follow a new selection or keyboard resize, never a manual pan.
-    if (target != _target || _viewport != box.biggest || _photo.size != size) {
+    // Placing the photo rounds its size, so _photo.size cannot be compared.
+    if (target != _target || _viewport != box.biggest || _fitted != size) {
       _target = target;
+      _fitted = size;
       _viewport = box.biggest;
       _photo = Alignment.center.inscribe(size, Offset.zero & _viewport);
       if (target != null) {

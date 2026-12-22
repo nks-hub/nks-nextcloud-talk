@@ -1,21 +1,13 @@
 part of 'photo_notes.dart';
 
-// A covered viewer leaves polling to the versioned discussion on top of it.
-List<_Pin> _viewerPins(BuildContext context, WidgetRef ref, NotedPhoto photo) {
-  if (ModalRoute.isCurrentOf(context) == false ||
-      ref.watch(_support(photo.account.id)).valueOrNull != true) {
+_PhotoKey _viewerKey(NotedPhoto photo) =>
+    (account: photo.account.id, photo: photo.target, version: null);
+
+List<_Pin> _viewerPins(WidgetRef ref, NotedPhoto photo) {
+  if (ref.watch(_support(photo.account.id)).valueOrNull != true) {
     return const [];
   }
-  return ref
-          .watch(
-            _discussion((
-              account: photo.account.id,
-              photo: photo.target,
-              version: null,
-            )),
-          )
-          .pins ??
-      const [];
+  return ref.watch(_discussion(_viewerKey(photo))).pins ?? const [];
 }
 
 /// Draws the pins of [photo] over [child], which has to be exactly the picture.
@@ -27,7 +19,7 @@ class PhotoPinsOverlay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pins = _viewerPins(context, ref, photo);
+    final pins = _viewerPins(ref, photo);
     if (pins.isEmpty) return child;
     return Stack(
       fit: StackFit.passthrough,
@@ -72,7 +64,7 @@ class PhotoPinsToggle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = AppLocalizations.of(context);
-    final pins = _viewerPins(context, ref, photo);
+    final pins = _viewerPins(ref, photo);
     if (pins.isEmpty) return const SizedBox.shrink();
     return IconButton(
       key: const Key('photo-pins-toggle'),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -957,4 +958,388 @@ void main() {
     expect(down, findsNothing);
     await close(t);
   });
+
+  String typed(WidgetTester t) => t.widget<TextField>(field).controller!.text;
+  Iterable<http.Request> posts() => calls.where((c) => c.method == 'POST');
+  void window(WidgetTester t, Size size) {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = size;
+    addTearDown(t.view.reset);
+  }
+
+  testWidgets('a refused refresh keeps the pins and the text being written', (
+    t,
+  ) async {
+    await thread(t);
+    await t.enterText(field, 'Half a reply');
+    readError = 403;
+    signal(t, field);
+    await ready(t, find.textContaining('Retrying'));
+    expect(find.text('Check this'), findsOneWidget);
+    expect(typed(t), 'Half a reply');
+    readError = null;
+    await t.pump(const Duration(seconds: 4));
+    await pumpUntilCondition(
+      t,
+      () => find.textContaining('Retrying').evaluate().isEmpty,
+    );
+    expect(typed(t), 'Half a reply');
+    await close(t);
+  });
+
+  testWidgets('a reply refused by a locked conversation stays in the field', (
+    t,
+  ) async {
+    await thread(t);
+    await t.enterText(field, 'Too late');
+    writeError = 403;
+    editable = false;
+    await tap(t, send);
+    await ready(t, find.text('This conversation is read-only.'));
+    expect(find.text('Check this'), findsOneWidget);
+    expect(typed(t), 'Too late');
+    await close(t);
+  });
+
+  // 200 % is the largest text Android offers.
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('a landscape phone keeps line breaks and shows a failed send '
+        'above its keyboard at text scale $scale', (t) async {
+      window(t, const Size(800, 360));
+      t.view.padding = const FakeViewPadding(top: 24);
+      t.view.viewPadding = const FakeViewPadding(top: 24);
+      await thread(t);
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearAllTestValues);
+      await t.showKeyboard(field);
+      t.view.viewInsets = const FakeViewPadding(bottom: 198);
+      await t.pumpAndSettle();
+      const reply = 'First line\nSecond line';
+      await t.enterText(field, reply);
+      writeError = 503;
+      await tap(t, send);
+      await pumpUntilCondition(
+        t,
+        () => find.textContaining('confirm delivery').evaluate().isNotEmpty,
+      );
+      expect(t.takeException(), isNull);
+      expect(t.getBottomRight(send).dy, lessThanOrEqualTo(360 - 198));
+      expect(typed(t), reply);
+      writeError = null;
+      await tap(t, send);
+      await pumpUntilCondition(t, () => typed(t).isEmpty);
+      expect((notes.single['replies'] as List).single['body'], reply);
+      expect(t.takeException(), isNull);
+      await close(t);
+    });
+  }
+
+  testWidgets('a docked keyboard does not rebuild the reply field', (t) async {
+    window(t, const Size(620, 700));
+    await thread(t);
+    await t.showKeyboard(field);
+    final editable = find.descendant(
+      of: field,
+      matching: find.byType(EditableText),
+    );
+    final editor = t.state(editable);
+    t.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await t.pumpAndSettle();
+    expect(t.state(editable), same(editor));
+    expect(t.testTextInput.isVisible, isTrue);
+    await close(t);
+  });
+
+  testWidgets('sending keeps the phone keyboard open', (t) async {
+    await thread(t);
+    await t.showKeyboard(field);
+    await t.enterText(field, 'Quick answer');
+    await tap(t, send);
+    expect(
+      find.descendant(
+        of: send,
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    expect(t.testTextInput.isVisible, isTrue);
+    t.testTextInput.enterText('Quick answer, changed');
+    await t.pump();
+    expect(typed(t), 'Quick answer');
+    await pumpUntilCondition(t, () => typed(t).isEmpty);
+    expect(t.testTextInput.isVisible, isTrue);
+    expect(posts(), hasLength(1));
+    await close(t);
+  });
+
+  testWidgets('moving a pin after a lost response does not save it twice', (
+    t,
+  ) async {
+    await open(t);
+    final surface = find.byKey(const Key('photo-pin-surface'));
+    await t.tap(surface);
+    await t.pumpAndSettle();
+    await t.enterText(field, 'Loose screw');
+    loseResponse = true;
+    await tap(t, find.byKey(const Key('photo-save-pin')));
+    await ready(t, find.textContaining('confirm delivery'));
+    loseResponse = false;
+    final area = t.getRect(surface);
+    await t.tapAt(area.topLeft + Offset(area.width * .3, area.height * .3));
+    await t.pump();
+    await tap(t, find.byKey(const Key('photo-save-pin')));
+    await ready(t, send);
+    expect(notes, hasLength(1));
+    expect(posts(), hasLength(1));
+    expect(typed(t), isEmpty);
+    await close(t);
+  });
+
+  testWidgets('editing a reply after a lost response keeps the new text and '
+      'does not send it as a second reply', (t) async {
+    await thread(t);
+    await t.enterText(field, 'Just once');
+    loseResponse = true;
+    await tap(t, send);
+    await ready(t, find.textContaining('confirm delivery'));
+    loseResponse = false;
+    await t.enterText(field, 'Just once, please');
+    await tap(t, send);
+    await pumpUntilCondition(
+      t,
+      () => find.text('Just once').evaluate().isNotEmpty,
+    );
+    await t.pumpAndSettle();
+    expect(posts(), hasLength(1));
+    expect(notes.single['replies'], hasLength(1));
+    expect(typed(t), 'Just once, please');
+
+    await tap(t, send);
+    await pumpUntilCondition(t, () => typed(t).isEmpty);
+    expect(notes.single['replies'], hasLength(2));
+    await close(t);
+  });
+
+  testWidgets('an edited reply the server never stored is sent once', (
+    t,
+  ) async {
+    await thread(t);
+    await t.enterText(field, 'First wording');
+    writeError = 503;
+    await tap(t, send);
+    await ready(t, find.textContaining('confirm delivery'));
+    writeError = null;
+    await t.enterText(field, 'Better wording');
+    await tap(t, send);
+    await pumpUntilCondition(t, () => typed(t).isEmpty);
+    final replies = notes.single['replies'] as List;
+    expect(replies.single['body'], 'Better wording');
+    final ids = posts().map((c) => (jsonDecode(c.body) as Map)['requestId']);
+    expect(ids.toSet(), hasLength(2));
+    await close(t);
+  });
+
+  testWidgets('a menu over the viewer leaves its pins, and an open discussion '
+      'pauses its updates', (t) async {
+    notes.add(note('a', 'bob', 'Left', x: .25));
+    await t.pumpWidget(
+      app(
+        PhotoPinsOverlay(
+          photo: photo(),
+          child: const SizedBox(width: 400, height: 200),
+        ),
+      ),
+    );
+    final pin = find.byKey(const Key('photo-pin-a'));
+    await ready(t, pin);
+    unawaited(
+      showDialog<void>(
+        context: t.element(pin),
+        builder: (_) => const Dialog(child: Text('Menu')),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Menu'), findsOneWidget);
+    expect(pin, findsOneWidget);
+    Navigator.of(t.element(find.text('Menu'))).pop();
+    await t.pumpAndSettle();
+
+    int unversioned() => calls
+        .where((c) => !c.url.queryParameters.containsKey('version'))
+        .length;
+    await tap(t, pin);
+    await ready(t, find.text('Left'));
+    final before = unversioned();
+    await t.pump(const Duration(seconds: 25));
+    expect(unversioned(), before);
+    Navigator.of(t.element(find.byKey(const Key('photo-pin-surface')))).pop();
+    await t.pumpAndSettle();
+    await pumpUntilCondition(t, () => unversioned() > before);
+    await close(t);
+  });
+
+  testWidgets('replies keep arriving after two minutes without input, but '
+      'count as seen only once the reader is back', (t) async {
+    await thread(t);
+    // The store finishes a write only while both real and test time advance.
+    Future<bool> sawLate() async {
+      for (var i = 0; i < 20; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await t.pump();
+      }
+      return seen
+          .listSync(recursive: true)
+          .whereType<File>()
+          .any((file) => file.readAsStringSync().contains('"late"'));
+    }
+
+    await t.pump(const Duration(minutes: 2, seconds: 1));
+    (notes.single['replies'] as List).add({
+      ...note('late', 'bob', 'Are you there?'),
+      'createdAt': 1770000100,
+    });
+    await t.pump(const Duration(seconds: 5));
+    await ready(t, find.text('Are you there?'));
+    expect(await sawLate(), isFalse);
+    await tap(t, find.byTooltip('Pin 1'));
+    expect(await sawLate(), isTrue);
+    await close(t);
+  });
+
+  testWidgets('an update never moves a photo the reader has panned', (t) async {
+    window(t, const Size(390, 844));
+    notes.add(note('one', 'bob', 'Check this', x: 0));
+    await open(t);
+    await tap(t, find.text('Check this'));
+    await ready(t, field);
+    final viewer = find.byType(InteractiveViewer);
+    // Placing the fitted photo rounds its size on some window sizes only.
+    bool rounded() {
+      final box = Offset.zero & t.getSize(viewer);
+      final fitted = Size.square(box.size.shortestSide);
+      return Alignment.center.inscribe(fitted, box).size != fitted;
+    }
+
+    for (var i = 0; i < 200 && !rounded(); i++) {
+      t.view.physicalSize = Size(390, 844.0 + i * .7);
+      await t.pumpAndSettle();
+    }
+    expect(rounded(), isTrue);
+    final zoom = t.widget<InteractiveViewer>(viewer).transformationController!;
+    final panned = Matrix4.identity()
+      ..translateByDouble(-t.getSize(viewer).width * 3, -200, 0, 1)
+      ..scaleByDouble(4, 4, 1, 1);
+    zoom.value = panned.clone();
+    await t.pumpAndSettle();
+    (notes.single['replies'] as List).add(note('two', 'bob', 'News'));
+    signal(t, field);
+    await ready(t, find.text('News'));
+    await t.pumpAndSettle();
+    expect(zoom.value, panned);
+    await close(t);
+  });
+
+  testWidgets(
+    'the iOS edge swipe leaves an open pin unless a reply is unsent',
+    (t) async {
+      window(t, const Size(390, 844));
+      await thread(t);
+      await t.pumpAndSettle();
+      Future<void> swipe() async {
+        await t.dragFrom(const Offset(4, 600), const Offset(330, 0));
+        await t.pumpAndSettle();
+      }
+
+      await t.enterText(field, 'Unsent');
+      await t.pumpAndSettle();
+      await swipe();
+      expect(typed(t), 'Unsent');
+      await t.enterText(field, '');
+      await t.pumpAndSettle();
+      await swipe();
+      expect(field, findsNothing);
+      expect(
+        find.byKey(const Key('open-photo-notes')).hitTestable(),
+        findsOneWidget,
+      );
+      await close(t);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets('a failed first load does not claim there are no pins', (
+    t,
+  ) async {
+    readError = 503;
+    await t.pumpWidget(app());
+    final button = find.byKey(const Key('open-photo-notes'));
+    await ready(t, button);
+    await tap(t, button);
+    await ready(t, find.textContaining('Retrying'));
+    expect(find.text('No pins yet'), findsNothing);
+    readError = null;
+    await t.pump(const Duration(seconds: 4));
+    await ready(t, find.text('No pins yet'));
+    await close(t);
+  });
+
+  testWidgets('Escape steps back from a pin and then leaves the photo', (
+    t,
+  ) async {
+    final button = find.byKey(const Key('open-photo-notes'));
+    await open(t);
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
+
+    notes.add(note('one', 'bob', 'Check this'));
+    await tap(t, button);
+    await ready(t, find.text('Check this'));
+    await tap(t, find.text('Check this'));
+    await ready(t, field);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('1 pin'), findsOneWidget);
+
+    await tap(t, find.text('Check this'));
+    await ready(t, field);
+    await t.showKeyboard(field);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('1 pin'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets(
+    'Escape closes the text menu of a post before leaving the pin',
+    (t) async {
+      await thread(t);
+      await t.pumpAndSettle();
+      final post = find.byWidgetPredicate(
+        (w) => w is SelectableText && w.data == 'Check this',
+      );
+      await t.tapAt(
+        t.getTopLeft(post) + const Offset(20, 8),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await t.pumpAndSettle();
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+      expect(field, findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(field, findsNothing);
+      await close(t);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 }

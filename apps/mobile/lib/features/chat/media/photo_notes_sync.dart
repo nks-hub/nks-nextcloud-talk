@@ -13,18 +13,19 @@ final _discussion = ChangeNotifierProvider.autoDispose
       final feed = _PhotoDiscussion(
         ref.watch(ownTalkExtensionsServiceProvider),
         key,
-        ref.read(windowActiveProvider),
       );
       signals.addListener(feed.wake);
       ref.onDispose(() => signals.removeListener(feed.wake));
-      ref.listen(windowActiveProvider, (_, active) => feed.active = active);
       return feed;
     });
 
 /// One stream of snapshots per open photo. The viewer has no original ETag.
 /// The editor always supplies one, including on every retry.
+///
+/// It runs for as long as the app is in front, with or without input: a
+/// discussion can be followed without touching anything.
 class _PhotoDiscussion extends ChangeNotifier with WidgetsBindingObserver {
-  _PhotoDiscussion(this._service, this._key, this._active) {
+  _PhotoDiscussion(this._service, this._key) {
     WidgetsBinding.instance.addObserver(this);
     refresh();
   }
@@ -35,7 +36,7 @@ class _PhotoDiscussion extends ChangeNotifier with WidgetsBindingObserver {
   bool canEdit = false;
   int? error;
   bool unavailable = false;
-  bool _active;
+  bool _covered = false;
   bool _reading = false, _writing = false, _again = false, _disposed = false;
   int _revision = 0, _failures = 0;
   Timer? _timer;
@@ -43,12 +44,13 @@ class _PhotoDiscussion extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get stopped => error == 404 || error == 409;
   bool get _visible =>
-      _active && isWindowActive(WidgetsBinding.instance.lifecycleState);
+      !_covered && isWindowActive(WidgetsBinding.instance.lifecycleState);
 
-  set active(bool value) {
-    if (_active == value) return;
-    _active = value;
-    value ? refresh() : _timer?.cancel();
+  /// Pauses the viewer's feed while the editor on top of it follows the photo.
+  set covered(bool value) {
+    if (_disposed || _covered == value) return;
+    _covered = value;
+    value ? _timer?.cancel() : refresh();
   }
 
   @override
@@ -113,6 +115,13 @@ class _PhotoDiscussion extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed || _writing || !canEdit || _key.version == null) {
       throw StateError('Photo notes are not writable');
     }
+    await _overtake(parent: parent, values: values);
+  }
+
+  /// Completes with a snapshot the server took after this call.
+  Future<void> reread() => _overtake();
+
+  Future<void> _overtake({String? parent, Map<String, Object>? values}) async {
     // Let a write overtake a slow GET. Its response must never undo the POST.
     _revision++;
     _writing = true;
@@ -182,11 +191,7 @@ class _PhotoDiscussion extends ChangeNotifier with WidgetsBindingObserver {
       OwnTalkExtensionsError.unavailable => true,
       _ => false,
     };
-    if (unavailable ||
-        status == 401 ||
-        status == 403 ||
-        status == 404 ||
-        status == 409) {
+    if (unavailable || status == 401 || status == 404 || status == 409) {
       error = status == 409 ? 409 : 404;
       pins = null;
       canEdit = false;
@@ -194,6 +199,10 @@ class _PhotoDiscussion extends ChangeNotifier with WidgetsBindingObserver {
       if (failure?.retryAfter case final delay?) {
         _retryAt = DateTime.now().add(delay);
       }
+      // The server also answers 403 when Talk is slow to confirm the caller's
+      // role. It is not a lost photo, so what is shown stays; a refused write
+      // asks at once whether the conversation became read-only.
+      if (writing && status == 403) _again = true;
       // Keep send errors on the draft until the user edits or retries it.
       if (writing) return;
       if (_failures < 4) _failures++;

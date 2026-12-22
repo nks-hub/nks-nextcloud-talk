@@ -10,6 +10,7 @@ import 'package:talk_protocol/talk_protocol.dart' show AccountId, ChatMessage;
 import 'package:uuid/uuid.dart';
 
 import '../../../app_providers.dart';
+import '../../../core/closable_text_menu.dart';
 import '../../../core/desktop_metrics.dart';
 import '../../../core/window_activity.dart';
 import '../../../data/app_database.dart';
@@ -53,12 +54,15 @@ Future<void> openPhotoNotes(
   String? pin,
 }) async {
   final container = ProviderScope.containerOf(context, listen: false);
+  final viewer = _discussion(_viewerKey(photo));
+  if (container.exists(viewer)) container.read(viewer).covered = true;
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
       settings: const RouteSettings(name: '/chat/image/notes'),
       builder: (_) => _PhotoNotesScreen(photo: photo, pin: pin),
     ),
   );
+  if (container.exists(viewer)) container.read(viewer).covered = false;
   final room = (accountId: photo.account.id, roomToken: photo.target.room);
   if (container.exists(photoNoteSummariesProvider(room))) {
     container.read(photoNoteSummariesProvider(room)).refresh();
@@ -74,7 +78,7 @@ class PhotoNotesButton extends ConsumerWidget {
     if (ref.watch(_support(photo.account.id)).valueOrNull != true) {
       return const SizedBox.shrink();
     }
-    final pins = _viewerPins(context, ref, photo).length;
+    final pins = _viewerPins(ref, photo).length;
     return IconButton(
       key: const Key('open-photo-notes'),
       color: Colors.white,
@@ -139,7 +143,14 @@ class _PhotoNotesScreen extends ConsumerStatefulWidget {
   ConsumerState<_PhotoNotesScreen> createState() => _PhotoNotesScreenState();
 }
 
-typedef _ReplyDraft = ({TextEditingValue value, String? request, int? error});
+/// `request` is the ID the text goes out under, null once it was edited.
+/// `lost` is the last ID the server never answered, so it may have saved it.
+typedef _ReplyDraft = ({
+  TextEditingValue value,
+  String? request,
+  String? lost,
+  int? error,
+});
 
 class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
   final _editor = TextEditingController();
@@ -151,7 +162,7 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
   ProviderSubscription<_PhotoDiscussion>? _subscription;
   _PhotoDiscussion? _feed;
   ui.Image? _image;
-  String? _selected, _requestId, _seen, _lastSent;
+  String? _selected, _requestId, _lostId, _seen, _lastSent;
   List<_Pin> _pins = const [];
   Offset? _draft;
   bool _placing = false, _saving = false, _opening = true;
@@ -165,6 +176,9 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
   @override
   void initState() {
     super.initState();
+    ref.listenManual(windowActiveProvider, (_, active) {
+      if (active) unawaited(_markSeen(_pins));
+    });
     unawaited(_load());
   }
 
@@ -260,11 +274,13 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
         return;
       }
       if (pins == null) return;
+      // Being read-only explains a refused send better than the failure does.
+      if (!feed.canEdit && !_saving) _writeError = null;
       if (!_opening) {
         final previous = {for (final p in _pins) p.entry.id: p.replies.length};
         for (final p in pins) {
           if (p.entry.id != _selected &&
-              p.entry.id != _requestId &&
+              p.entry.id != _lostId &&
               previous[p.entry.id] != p.replies.length) {
             _unread.add(p.entry.id);
           }
@@ -278,23 +294,34 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
         _show(null);
       }
       // A retry can find the original post after its HTTP response was lost.
-      if (!_saving && _requestId != null && _posted(_requestId!)) {
-        _sent(_requestId!);
+      if (!_saving && _lostId != null && _posted(_lostId) != null) {
+        _sent(_lostId!);
       }
-      _drafts.removeWhere(
-        (_, draft) => draft.request != null && _posted(draft.request!),
-      );
+      for (final MapEntry(:key, value: draft) in _drafts.entries.toList()) {
+        final post = _posted(draft.lost);
+        if (post == null) continue;
+        if (draft.request != null || draft.value.text.trim() == post.body) {
+          _drafts.remove(key);
+        } else {
+          _drafts[key] = (
+            value: draft.value,
+            request: null,
+            lost: null,
+            error: null,
+          );
+        }
+      }
     });
     if (pins != null) unawaited(_markSeen(pins));
   }
 
-  bool _posted(String id) =>
-      _pins.any((p) => p.entry.id == id || p.replies.any((r) => r.id == id));
+  _PhotoEntry? _posted(String? id) => _pins
+      .expand((p) => [p.entry, ...p.replies])
+      .where((entry) => entry.id == id)
+      .firstOrNull;
 
   Future<void> _markSeen(List<_Pin> pins) async {
-    if (_adding || !isWindowActive(WidgetsBinding.instance.lifecycleState)) {
-      return;
-    }
+    if (_adding || !ref.read(windowActiveProvider)) return;
     _PhotoEntry? last;
     String? thread;
     for (final pin in pins) {
@@ -328,6 +355,7 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
     _placing = false;
     final draft = _drafts.remove(id);
     _requestId = draft?.request;
+    _lostId = draft?.lost;
     _writeError = draft?.error;
     _editor.value = draft?.value ?? TextEditingValue.empty;
   }
@@ -340,6 +368,7 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
         _drafts[_selected!] = (
           value: _editor.value.copyWith(composing: TextRange.empty),
           request: _requestId,
+          lost: _lostId,
           error: _writeError,
         );
       }
@@ -402,6 +431,16 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
     _lastSent = request;
     final target = _selected ?? request;
     _drafts.remove(target);
+    // Text changed after its response was lost is not what the server saved.
+    if (_requestId != request &&
+        _editor.text.trim() != _posted(request)?.body) {
+      _drafts[target] = (
+        value: _editor.value,
+        request: null,
+        lost: null,
+        error: null,
+      );
+    }
     _show(target);
     unawaited(_markSeen(_pins));
     final summaries = photoNoteSummariesProvider(_room);
@@ -416,27 +455,45 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
         (draft == null && _selected == null)) {
       return;
     }
-    final id = _requestId ??= const Uuid().v4();
+    final repeated = _requestId != null && _requestId == _lostId;
     setState(() {
       _saving = true;
       _writeError = null;
     });
     try {
+      // The earlier wording or spot may have been saved. Under a new ID the
+      // server could not tell, and would keep both.
+      if (_lostId case final lost? when lost != _requestId) {
+        await _feed!.reread();
+        if (!mounted || _feed!.stopped || !_canEdit) return;
+        if (_posted(lost) != null) {
+          setState(() => _sent(lost));
+          return;
+        }
+      }
+      final id = _lostId = _requestId ??= const Uuid().v4();
       await _feed!.post(_selected, {
         'requestId': id,
         'body': body,
         if (draft != null) ...{'x': draft.dx, 'y': draft.dy},
       });
       if (!mounted || _feed!.stopped) return;
-      if (!_posted(id)) throw const FormatException();
+      if (_posted(id) == null) throw const FormatException();
       setState(() => _sent(id));
     } on Object catch (e) {
       if (!mounted || _feed!.stopped) return;
-      setState(
-        () => _writeError = e is OwnTalkExtensionsException
-            ? e.statusCode ?? 0
-            : 0,
-      );
+      final status = e is OwnTalkExtensionsException ? e.statusCode ?? 0 : 0;
+      setState(() {
+        _writeError = status;
+        // A refused first attempt was not saved. A refused repeat says
+        // nothing about the attempt before it.
+        if (!repeated &&
+            status >= 400 &&
+            status < 500 &&
+            _lostId == _requestId) {
+          _lostId = null;
+        }
+      });
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -448,13 +505,26 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
     final names = ref.watch(callParticipantNamesProvider(_room)).valueOrNull;
     final image = _image, pin = _pin;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // Measured without the keyboard: a layout that changed when it opened
+    // would rebuild the field being typed into and close it again.
+    final short =
+        MediaQuery.sizeOf(context).height -
+            MediaQuery.viewPaddingOf(context).vertical -
+            kToolbarHeight <
+        360;
     final editing = _draft != null || pin != null;
     final title = pin != null
         ? '${s.photoPin} ${_pins.indexOf(pin) + 1}'
         : _adding
         ? s.photoAddPin
         : s.photoNotes;
-    final canLeave = !_saving && !_adding && pin == null && _drafts.isEmpty;
+    // The iOS edge swipe is the whole-page gesture, and a route that vetoes
+    // the pop has none. The other platforms step back through [_back].
+    final leavesOpenPin = Theme.of(context).platform == TargetPlatform.iOS;
+    final canLeave =
+        !_saving &&
+        _drafts.isEmpty &&
+        (leavesOpenPin || (!_adding && pin == null));
     final canvas = image == null
         ? null
         : _PhotoCanvas(
@@ -488,95 +558,107 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
             )
           : null,
     );
-    return PopScope<void>(
-      canPop: canLeave,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_back());
-      },
+    return ValueListenableBuilder(
+      valueListenable: _editor,
+      builder: (_, typed, page) => PopScope<void>(
+        canPop: canLeave && typed.text.trim().isEmpty,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) unawaited(_back());
+        },
+        child: page!,
+      ),
       child: CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              unawaited(_back()),
+          const SingleActivator(
+            LogicalKeyboardKey.escape,
+            includeRepeats: false,
+          ): () {
+            if (!ClosableTextMenu.close()) unawaited(_back());
+          },
         },
-        child: Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              tooltip: pin != null
-                  ? s.photoBackToPins
-                  : MaterialLocalizations.of(context).backButtonTooltip,
-              onPressed: _saving ? null : _back,
-              icon: Badge(
-                isLabelVisible: pin != null && _unread.isNotEmpty,
-                child: const BackButtonIcon(),
-              ),
-            ),
-            title: Tooltip(
-              message: widget.photo.name,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title),
-                  if (pin != null &&
-                      pin.replies.isNotEmpty &&
-                      MediaQuery.textScalerOf(context).scale(14) < 18)
-                    Text(
-                      s.photoPinRepliesCount(pin.replies.length),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              if (_adding)
-                TextButton(
-                  onPressed: _saving ? null : _back,
-                  child: Text(s.cancel),
-                )
-              else if (image != null)
-                IconButton(
-                  onPressed: _feed?.refresh,
-                  tooltip: s.refresh,
-                  icon: const Icon(Icons.refresh),
+        // Its own scope: focus dropped by a field stays below the shortcut.
+        child: FocusScope(
+          autofocus: true,
+          child: Scaffold(
+            appBar: AppBar(
+              leading: IconButton(
+                tooltip: pin != null
+                    ? s.photoBackToPins
+                    : MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: _saving ? null : _back,
+                icon: Badge(
+                  isLabelVisible: pin != null && _unread.isNotEmpty,
+                  child: const BackButtonIcon(),
                 ),
-            ],
-          ),
-          body: SafeArea(
-            child: canvas == null
-                ? panel
-                : LayoutBuilder(
-                    builder: (context, box) {
-                      if (box.maxWidth >= 700 ||
-                          (box.maxWidth >= 560 && box.maxHeight < 360)) {
-                        return Row(
+              ),
+              title: Tooltip(
+                message: widget.photo.name,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title),
+                    if (pin != null &&
+                        pin.replies.isNotEmpty &&
+                        MediaQuery.textScalerOf(context).scale(14) < 18)
+                      Text(
+                        s.photoPinRepliesCount(pin.replies.length),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                if (_adding)
+                  TextButton(
+                    onPressed: _saving ? null : _back,
+                    child: Text(s.cancel),
+                  )
+                else if (image != null)
+                  IconButton(
+                    onPressed: _feed?.refresh,
+                    tooltip: s.refresh,
+                    icon: const Icon(Icons.refresh),
+                  ),
+              ],
+            ),
+            body: SafeArea(
+              child: canvas == null
+                  ? panel
+                  : LayoutBuilder(
+                      builder: (context, box) {
+                        if (box.maxWidth >= 700 ||
+                            (box.maxWidth >= 560 && short)) {
+                          return Row(
+                            children: [
+                              Expanded(child: canvas),
+                              const VerticalDivider(width: 1),
+                              SizedBox(
+                                width: (box.maxWidth * .36).clamp(300, 440),
+                                child: panel,
+                              ),
+                            ],
+                          );
+                        }
+                        final height = box.maxHeight;
+                        final share = keyboard ? (_adding ? .5 : .34) : .50;
+                        final limit = (height - 150).clamp(0.0, height);
+                        final naturalHeight =
+                            box.maxWidth * image!.height / image.width;
+                        final preferred = naturalHeight + (keyboard ? 0 : 56);
+                        final pictureHeight = preferred.clamp(
+                          (height * .30).clamp(0.0, limit),
+                          (height * share).clamp(0.0, limit),
+                        );
+                        return Column(
                           children: [
-                            Expanded(child: canvas),
-                            const VerticalDivider(width: 1),
-                            SizedBox(
-                              width: (box.maxWidth * .36).clamp(300, 440),
-                              child: panel,
-                            ),
+                            SizedBox(height: pictureHeight, child: canvas),
+                            Expanded(child: panel),
                           ],
                         );
-                      }
-                      final height = box.maxHeight;
-                      final share = keyboard ? (_adding ? .5 : .34) : .50;
-                      final limit = (height - 150).clamp(0.0, height);
-                      final naturalHeight =
-                          box.maxWidth * image!.height / image.width;
-                      final preferred = naturalHeight + (keyboard ? 0 : 56);
-                      final pictureHeight = preferred.clamp(
-                        (height * .30).clamp(0.0, limit),
-                        (height * share).clamp(0.0, limit),
-                      );
-                      return Column(
-                        children: [
-                          SizedBox(height: pictureHeight, child: canvas),
-                          Expanded(child: panel),
-                        ],
-                      );
-                    },
-                  ),
+                      },
+                    ),
+            ),
           ),
         ),
       ),
