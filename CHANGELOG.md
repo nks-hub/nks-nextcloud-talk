@@ -8,6 +8,19 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## Unreleased
+
+- A slow or refused answer from the server no longer closes notes on a photo and deletes the text you were writing. In a conversation that was locked meanwhile, the text stays and the notes become read-only.
+- If the answer to a sent note is lost and you then edit the text or move the pin, the app first checks whether the server saved the note. The same note is no longer saved twice.
+- On a phone held sideways, a reply keeps its line breaks and a failed send no longer pushes the field under the keyboard. The keyboard stays open after sending, and on small tablets it no longer closes as soon as it opens.
+- Notes on a photo keep updating after two minutes without touching the app. They count as read once you are back.
+- Pins stay on the photo while a menu is open over it, and an update no longer moves a photo you have zoomed and panned.
+- On iOS, swiping from the edge works with a pin open, unless you have unsent text.
+- Notes that failed to load no longer say "No pins yet".
+- Escape closes an open text menu first, and only then the preview, the pin or the clipboard image suggestion. It also works right after notes on a photo open.
+- A file sent without a caption shows its name once. The link to the file on the server is a button beside the name.
+- Crash reports no longer contain log lines or server names.
+
 ## 1.4.1 (142) - 15 December 2026
 
 - Escape closes a text or Markdown preview. While typing, Escape dismisses the clipboard image suggestion before cancelling a reply.
