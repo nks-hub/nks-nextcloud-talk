@@ -49,6 +49,7 @@ extension _PhotoPanel on _PhotoNotesScreenState {
                 404 => s.photoNoAccess,
                 _ => s.roomToolLoadFailure,
               }, textAlign: TextAlign.center),
+              for (final draft in _drafts.values) _keptText(context, draft),
               TextButton.icon(
                 onPressed: _load,
                 icon: const Icon(Icons.refresh),
@@ -161,10 +162,35 @@ extension _PhotoPanel on _PhotoNotesScreenState {
     );
   }
 
+  /// Unsent text with no pin to show it under, there to be copied.
+  Widget _keptText(BuildContext context, _ReplyDraft draft) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            AppLocalizations.of(context).photoDraft,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          SelectableText(
+            draft.value.text,
+            style: theme.textTheme.bodyMedium,
+            contextMenuBuilder: ClosableTextMenu.editable,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _overview(BuildContext context, Map<String, String> names) {
     final theme = Theme.of(context);
     final s = AppLocalizations.of(context);
     final colors = theme.colorScheme;
+    final shown = {for (final pin in _pins) pin.entry.id};
     return ListView.separated(
       key: const PageStorageKey('photo-notes-list'),
       padding: const EdgeInsets.only(bottom: 12),
@@ -195,6 +221,9 @@ extension _PhotoPanel on _PhotoNotesScreenState {
                           s.photoPickPoint,
                           style: theme.textTheme.bodySmall,
                         ),
+                      for (final MapEntry(:key, value: draft)
+                          in _drafts.entries)
+                        if (!shown.contains(key)) _keptText(context, draft),
                     ],
                   ),
                 ),

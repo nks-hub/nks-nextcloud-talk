@@ -62,7 +62,11 @@ Future<void> openPhotoNotes(
       builder: (_) => _PhotoNotesScreen(photo: photo, pin: pin),
     ),
   );
-  if (container.exists(viewer)) container.read(viewer).covered = false;
+  if (container.exists(viewer)) {
+    final feed = container.read(viewer);
+    // A feed that lost its photo never asks again, and the photo may be back.
+    feed.stopped ? container.invalidate(viewer) : feed.covered = false;
+  }
   final room = (accountId: photo.account.id, roomToken: photo.target.room);
   if (container.exists(photoNoteSummariesProvider(room))) {
     container.read(photoNoteSummariesProvider(room)).refresh();
@@ -151,6 +155,9 @@ typedef _ReplyDraft = ({
   String? lost,
   int? error,
 });
+
+/// Holds the text of a pin that has no ID yet among the reply drafts.
+const _newPin = '';
 
 class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
   final _editor = TextEditingController();
@@ -268,8 +275,9 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
         _image?.dispose();
         _image = null;
         _pins = const [];
-        _drafts.clear();
         _unread.clear();
+        // The photo and what others wrote go, the reader's own text does not.
+        _keepText();
         _show(null);
         return;
       }
@@ -279,9 +287,11 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
       if (!_opening) {
         final previous = {for (final p in _pins) p.entry.id: p.replies.length};
         for (final p in pins) {
+          final own = _drafts[p.entry.id]?.lost;
           if (p.entry.id != _selected &&
               p.entry.id != _lostId &&
-              previous[p.entry.id] != p.replies.length) {
+              previous[p.entry.id] !=
+                  p.replies.where((r) => own == null || r.id != own).length) {
             _unread.add(p.entry.id);
           }
         }
@@ -291,6 +301,7 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
         _opening = false;
         if (pins.any((p) => p.entry.id == widget.pin)) _show(widget.pin);
       } else if (_selected != null && _pin == null) {
+        _keepText();
         _show(null);
       }
       // A retry can find the original post after its HTTP response was lost.
@@ -364,17 +375,20 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
     if (_saving || _adding || id == _selected) return;
     if (id == null) _focus.unfocus();
     setState(() {
-      if (_selected != null && _editor.text.trim().isNotEmpty) {
-        _drafts[_selected!] = (
-          value: _editor.value.copyWith(composing: TextRange.empty),
-          request: _requestId,
-          lost: _lostId,
-          error: _writeError,
-        );
-      }
+      _keepText();
       _show(id);
     });
     unawaited(_markSeen(_pins));
+  }
+
+  void _keepText() {
+    if (_editor.text.trim().isEmpty) return;
+    _drafts[_selected ?? _newPin] = (
+      value: _editor.value.copyWith(composing: TextRange.empty),
+      request: _requestId,
+      lost: _lostId,
+      error: _writeError,
+    );
   }
 
   void _startPin() {
@@ -386,6 +400,10 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
     setState(() {
       _draft = point;
       _placing = false;
+      if (_drafts.remove(_newPin) case final kept?) {
+        _editor.value = kept.value;
+        _lostId = kept.lost;
+      }
       _requestId = null;
       _writeError = null;
     });
@@ -642,7 +660,9 @@ class _PhotoNotesScreenState extends ConsumerState<_PhotoNotesScreen> {
                         }
                         final height = box.maxHeight;
                         final share = keyboard ? (_adding ? .5 : .34) : .50;
-                        final limit = (height - 150).clamp(0.0, height);
+                        // Three lines and the counter, just below the text
+                        // size at which the field shrinks to a single line.
+                        final limit = (height - 168).clamp(0.0, height);
                         final naturalHeight =
                             box.maxWidth * image!.height / image.width;
                         final preferred = naturalHeight + (keyboard ? 0 : 56);

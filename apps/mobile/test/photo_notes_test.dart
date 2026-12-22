@@ -1342,4 +1342,124 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
+
+  testWidgets('losing the photo keeps unsent texts and offers them again', (
+    t,
+  ) async {
+    await thread(t);
+    await t.enterText(field, 'Reply in progress');
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.tapAt(
+      t.getTopLeft(find.byKey(const Key('photo-pin-surface'))) +
+          const Offset(60, 60),
+    );
+    await t.pumpAndSettle();
+    await t.enterText(field, 'New pin in progress');
+    permitted = false;
+    await t.pump(const Duration(seconds: 4));
+    await ready(t, find.text('This photo is no longer available.'));
+    expect(find.text('Check this'), findsNothing);
+    expect(find.byKey(const Key('photo-pin-surface')), findsNothing);
+    expect(find.text('Reply in progress'), findsOneWidget);
+    expect(find.text('New pin in progress'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await ready(t, find.text('Discard'));
+    await tap(t, find.text('Cancel'));
+    await t.pumpAndSettle();
+
+    permitted = true;
+    await tap(t, find.text('Reload photo'));
+    await ready(t, find.text('Draft: Reply in progress'));
+    expect(find.text('New pin in progress'), findsOneWidget);
+    await t.tapAt(
+      t.getTopLeft(find.byKey(const Key('photo-pin-surface'))) +
+          const Offset(60, 60),
+    );
+    await t.pumpAndSettle();
+    expect(typed(t), 'New pin in progress');
+    await tap(t, find.byKey(const Key('photo-save-pin')));
+    await pumpUntilCondition(t, () => notes.length == 2);
+    expect(notes.last['body'], 'New pin in progress');
+    await close(t);
+  });
+
+  testWidgets('a reply to a pin of the replaced photo can still be copied', (
+    t,
+  ) async {
+    await thread(t);
+    await t.enterText(field, 'Reply in progress');
+    version = 'revision-b';
+    notes.clear();
+    await t.pump(const Duration(seconds: 4));
+    await ready(t, find.textContaining('The photo changed.'));
+    expect(find.text('Reply in progress'), findsOneWidget);
+    await tap(t, find.text('Reload photo'));
+    await ready(t, find.text('Add pin'));
+    expect(find.text('Reply in progress'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('pins return to the viewer after its photo was unavailable', (
+    t,
+  ) async {
+    permitted = false;
+    await t.pumpWidget(app());
+    final button = find.byKey(const Key('open-photo-notes'));
+    await pumpUntilCondition(t, () => calls.isNotEmpty);
+    await ready(t, button);
+    await t.pump(const Duration(milliseconds: 50));
+    permitted = true;
+    notes.add(note('one', 'bob', 'Check this'));
+    await tap(t, button);
+    await ready(t, find.text('Check this'));
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await pumpUntilCondition(
+      t,
+      () => find
+          .descendant(of: button, matching: find.text('1'))
+          .evaluate()
+          .isNotEmpty,
+    );
+    await close(t);
+  });
+
+  testWidgets('a reply found after a lost response is not marked unread', (
+    t,
+  ) async {
+    await thread(t);
+    await t.enterText(field, 'Mine');
+    loseResponse = true;
+    await tap(t, send);
+    await ready(t, find.textContaining('confirm delivery'));
+    loseResponse = false;
+    await t.binding.handlePopRoute();
+    await t.pump(const Duration(seconds: 4));
+    await pumpUntilCondition(
+      t,
+      () => find.text('fixture-user: Mine').evaluate().isNotEmpty,
+    );
+    final row = find.widgetWithText(ListTile, 'Check this');
+    final badge = t.widget<Badge>(
+      find.descendant(of: row, matching: find.byType(Badge)),
+    );
+    expect(badge.isLabelVisible, isFalse);
+    await close(t);
+  });
+
+  testWidgets('a long note in large text fits above the keyboard', (t) async {
+    window(t, const Size(360, 620));
+    await open(t);
+    await t.tap(find.byKey(const Key('photo-pin-surface')));
+    await t.pumpAndSettle();
+    t.platformDispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(t.platformDispatcher.clearAllTestValues);
+    t.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await t.enterText(field, 'word ' * 380);
+    await t.pumpAndSettle();
+    expect(find.textContaining('/ 2000'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await close(t);
+  });
 }
