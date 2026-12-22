@@ -8,6 +8,7 @@ final class _ChatAttachmentActions extends StatefulWidget {
     required this.contact,
     required this.name,
     required this.mimeType,
+    required this.link,
     required this.open,
     required this.export,
   });
@@ -17,6 +18,9 @@ final class _ChatAttachmentActions extends StatefulWidget {
   final bool contact;
   final String name;
   final String mimeType;
+
+  /// Where the file lives on the server's web, when the message says so.
+  final Uri? link;
   final Future<void> Function() open;
   final Future<void> Function(_ChatAttachmentMenuAction) export;
 
@@ -83,6 +87,7 @@ final class _ChatAttachmentActionsState extends State<_ChatAttachmentActions> {
                         ],
                       ),
                     ),
+                    if (widget.link case final link?) _webLink(context, link),
                   ],
                 ),
               ),
@@ -92,6 +97,25 @@ final class _ChatAttachmentActionsState extends State<_ChatAttachmentActions> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _webLink(BuildContext context, Uri link) {
+    void open() {
+      unawaited(launchUrl(link, mode: LaunchMode.externalApplication));
+    }
+
+    return ChatContextMenuSource(
+      entries: () => chatLinkContextMenuEntries(context, link, open),
+      child: IconButton(
+        key: Key('chat-attachment-link-${widget.messageId}-${widget.index}'),
+        tooltip: AppLocalizations.of(context).openLink,
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        visualDensity: VisualDensity.standard,
+        iconSize: 20,
+        onPressed: open,
+        icon: const Icon(Icons.link_rounded),
       ),
     );
   }

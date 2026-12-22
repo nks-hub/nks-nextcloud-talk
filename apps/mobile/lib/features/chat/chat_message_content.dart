@@ -237,8 +237,8 @@ final class ChatMessageContent extends StatelessWidget {
         : rendered.document;
     final captionEmpty =
         document != rendered.document && document.root.children.isEmpty;
-    // A standalone file card already shows the name. Keep the original
-    // rich object when it carries a link or the card cannot be opened.
+    // A standalone file card already shows the name and the web link. Keep the
+    // original rich object when the card cannot be opened.
     final standalone =
         attachments.length == 1 &&
         parsed.message.trim() == '{${attachments.single.key}}';
@@ -251,7 +251,6 @@ final class ChatMessageContent extends StatelessWidget {
             (showAttachments &&
                 mime != null &&
                 !mime.startsWith('audio/') &&
-                _objectLink(file) == null &&
                 _davAttachment(account, file) != null));
     final checklist = parsed.deleted || parsed.systemMessage.isNotEmpty
         ? null

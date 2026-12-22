@@ -219,6 +219,7 @@ final class _ChatAttachment extends ConsumerWidget {
             contact: contact,
             name: name,
             mimeType: mimeType,
+            link: _objectLink(parameter),
             open: openAttachment,
             export: (action) => _exportDownloadedAttachment(
               context,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextcloudtalk/app_providers.dart';
@@ -96,6 +97,47 @@ void main() {
     await tester.tapAt(boxes[2].centerLeft + const Offset(2, 0));
     await tester.pumpAndSettle();
     expect(exporter.sharedNames, ['report.pdf']);
+  });
+
+  testWidgets('a file with a web link shows its name once and keeps the link', (
+    tester,
+  ) async {
+    final opened = <Object?>[];
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'launch') opened.add((call.arguments as Map)['url']);
+      return true;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    const address = 'https://cloud.example.invalid/index.php/f/81';
+    final file = _fileMessage.wire['messageParameters']! as Map;
+    await tester.pumpWidget(
+      _app(
+        exporter: _RecordingExporter(),
+        opener: _RecordingOpener(),
+        message: ChatMessage.fromJson({
+          ..._fileMessage.wire,
+          'messageParameters': {
+            'file': {...file['file'] as Map, 'link': address},
+          },
+        }),
+      ),
+    );
+
+    expect(find.text('report.pdf'), findsOneWidget);
+    final link = find.byTooltip('Open link');
+    expect(link, findsOneWidget);
+    expect(tester.getSize(link).shortestSide, greaterThanOrEqualTo(48));
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(opened, [address]);
   });
 
   for (final extension in ['txt', 'md']) {
