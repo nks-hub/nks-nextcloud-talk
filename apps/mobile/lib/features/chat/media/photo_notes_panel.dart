@@ -593,11 +593,15 @@ class _PhotoComposer extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.send_rounded, size: 20);
-                  return IconButton.filled(
-                    key: Key(adding ? 'photo-save-pin' : 'photo-send-reply'),
-                    onPressed: submit,
-                    tooltip: adding ? s.photoAddPin : s.photoReplyText,
-                    icon: icon,
+                  // Without it a stylus or a mouse leaves the field here, and
+                  // the keyboard closes.
+                  return TextFieldTapRegion(
+                    child: IconButton.filled(
+                      key: Key(adding ? 'photo-save-pin' : 'photo-send-reply'),
+                      onPressed: submit,
+                      tooltip: adding ? s.photoAddPin : s.photoReplyText,
+                      icon: icon,
+                    ),
                   );
                 },
               ),

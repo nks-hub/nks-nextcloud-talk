@@ -1082,6 +1082,23 @@ void main() {
     await close(t);
   });
 
+  testWidgets('sending with a stylus or a mouse stays in the reply field', (
+    t,
+  ) async {
+    await thread(t);
+    for (final kind in [PointerDeviceKind.stylus, PointerDeviceKind.mouse]) {
+      await t.showKeyboard(field);
+      await t.enterText(field, 'Sent by ${kind.name}');
+      await t.pump();
+      await t.tap(send, kind: kind);
+      await pumpUntilCondition(t, () => typed(t).isEmpty);
+      expect(t.testTextInput.isVisible, isTrue, reason: kind.name);
+      expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    }
+    expect(posts(), hasLength(2));
+    await close(t);
+  });
+
   testWidgets('moving a pin after a lost response does not save it twice', (
     t,
   ) async {
