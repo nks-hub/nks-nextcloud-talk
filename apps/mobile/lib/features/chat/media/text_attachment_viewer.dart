@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:talk_protocol/talk_protocol.dart';
 
+import '../../../core/closable_text_menu.dart';
 import '../../../data/app_database.dart';
 import '../../../data/chat_media_repository.dart';
 import '../../../l10n/generated/app_localizations.dart';
@@ -137,10 +138,13 @@ final class _TextAttachmentViewerState extends State<TextAttachmentViewer> {
         const SingleActivator(
           LogicalKeyboardKey.escape,
           includeRepeats: false,
-        ): () =>
-            unawaited(Navigator.of(context).maybePop()),
+        ): () {
+          if (ClosableTextMenu.close()) return;
+          unawaited(Navigator.of(context).maybePop());
+        },
       },
-      child: Focus(autofocus: true, child: _viewer(context)),
+      // Its own scope: focus dropped by the text stays below the shortcut.
+      child: FocusScope(autofocus: true, child: _viewer(context)),
     );
   }
 
@@ -210,6 +214,7 @@ final class _TextAttachmentViewerState extends State<TextAttachmentViewer> {
                 ),
               if (_document case final document?)
                 SelectionArea(
+                  contextMenuBuilder: ClosableTextMenu.selectable,
                   child: RichChatDocumentContent(
                     key: const Key('text-attachment-content'),
                     document: document,
@@ -221,10 +226,7 @@ final class _TextAttachmentViewerState extends State<TextAttachmentViewer> {
                   content.text,
                   key: const Key('text-attachment-content'),
                   style: const TextStyle(fontFamily: 'monospace', height: 1.4),
-                  contextMenuBuilder: (context, state) =>
-                      AdaptiveTextSelectionToolbar.editableText(
-                        editableTextState: state,
-                      ),
+                  contextMenuBuilder: ClosableTextMenu.editable,
                 ),
             ],
           );

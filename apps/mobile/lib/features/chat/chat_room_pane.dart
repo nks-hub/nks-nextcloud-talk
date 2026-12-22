@@ -25,6 +25,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_providers.dart';
 import '../share/share_target_dialog.dart';
+import '../../core/closable_text_menu.dart';
 import '../../core/desktop_metrics.dart';
 import '../../core/foreground_sync_loop.dart';
 import '../../core/giphy_reference.dart';

@@ -97,6 +97,19 @@ void _registerClipboardOfferComposerTests() {
       await tester.pump();
       final focus = tester.widget<TextField>(field).focusNode!;
       expect(focus.hasPrimaryFocus, isTrue);
+      final menu = find.byType(AdaptiveTextSelectionToolbar);
+      await tester.tapAt(
+        tester.getTopLeft(find.text('unfinished')) + const Offset(20, 8),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await _pumpTransition(tester);
+      expect(menu, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _pumpTransition(tester);
+      expect(menu, findsNothing);
+      expect(tile, findsOneWidget);
+
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await _pumpTransition(tester);
       expect(tile, findsNothing);

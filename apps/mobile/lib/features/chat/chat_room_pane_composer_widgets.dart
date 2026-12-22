@@ -305,6 +305,9 @@ final class _ChatComposer extends ConsumerWidget {
       if (ModalRoute.isCurrentOf(context) == false) {
         return KeyEventResult.ignored;
       }
+      if (ClosableTextMenu.close()) {
+        return KeyEventResult.handled;
+      }
       final dismissPicker = onDismissPicker;
       if (dismissPicker != null) {
         dismissPicker();
@@ -397,6 +400,7 @@ final class _ChatComposer extends ConsumerWidget {
                   null,
           textCapitalization: TextCapitalization.sentences,
           keyboardType: TextInputType.multiline,
+          contextMenuBuilder: ClosableTextMenu.editable,
           contentInsertionConfiguration: ContentInsertionConfiguration(
             allowedMimeTypes: const <String>[
               'image/png',

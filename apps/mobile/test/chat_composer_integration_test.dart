@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kLongPressTimeout;
+    show PointerDeviceKind, kLongPressTimeout, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

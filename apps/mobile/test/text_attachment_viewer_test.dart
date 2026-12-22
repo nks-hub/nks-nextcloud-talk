@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -129,6 +130,52 @@ void main() {
       expect(find.text('Unsent draft'), findsOneWidget);
       expect(navigator.canPop(), isTrue);
     });
+  }
+
+  for (final type in ['text/plain', 'text/markdown']) {
+    testWidgets(
+      'Escape in $type closes the text menu first, then the preview',
+      (tester) async {
+        final repository = _repository(
+          utf8.encode('Read this line'),
+          type: type,
+        );
+        addTearDown(repository.close);
+        await tester.pumpWidget(localizedTestApp(home: const Scaffold()));
+        unawaited(
+          showTextAttachmentViewer(
+            tester.element(find.byType(Scaffold)),
+            account: account,
+            uri: _uri,
+            fileName: type == 'text/plain' ? 'notes.txt' : 'notes.md',
+            contentType: type,
+            repository: repository,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tapAt(
+          tester.getTopLeft(find.byKey(const Key('text-attachment-content'))) +
+              const Offset(20, 8),
+          buttons: kSecondaryButton,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+        expect(find.byType(TextAttachmentViewer), findsOneWidget);
+
+        // Whatever held the focus may lose it, for example to a click aside.
+        FocusManager.instance.primaryFocus!.unfocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byType(TextAttachmentViewer), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
   }
 
   testWidgets('a Markdown attachment renders headings and emphasis', (
