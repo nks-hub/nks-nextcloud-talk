@@ -29,7 +29,7 @@ The gate calls belong to a distributable build, not to a local one. The same fil
 
 ## What is sent
 
-- **Crashes and errors without content.** The stack trace and the exception type. Every text goes through `TelemetryScrubber`: an absolute URL is truncated to `scheme://<host>`, so both the server and the room token in `…/call/<token>` disappear, and anything in the form `Authorization:`, `Bearer …` or `Basic …` is replaced with `<redacted>`. `SentryEvent.request` is dropped entirely.
+- **Crashes and errors without content.** The stack trace and the exception type. Every text goes through `TelemetryScrubber`: an absolute URL is truncated to `scheme://<host>`, so both the server and the room token in `…/call/<token>` disappear, the bare server name in a socket error becomes `<host>`, and anything in the form `Authorization:`, `Bearer …` or `Basic …` is replaced with `<redacted>`. `SentryEvent.request` is dropped entirely.
 - **Anonymous screen usage.** Only route names (`/settings`, `/conversation/details`, …) from `RouteSettings`. No account id, room token or conversation name ever gets into a route name.
 - **A random installation id.** 128 bits from `Random.secure()` in the file `telemetry_installation_id.txt` next to the other local preferences. It is not derived from the account, the server or a device property, so it cannot be linked to a person or to which Nextcloud someone uses. It survives a restart, not a reinstall.
 
@@ -51,7 +51,7 @@ Rybbit additionally adds the device model, the OS version, the application versi
 
 Vlastní časování `performance-*` bylo odstraněno. Běžná otevření místností, synchronizace, starty aplikace, uploady a probuzení už nevytvářejí informační události v Sentry. Hlášení chyb, zamrznutí a problémů s přílohami zůstává. Stav paměti a aplikace se dál připojuje ke skutečným chybám.
 
-`sendDefaultPii`, `attachScreenshot` and performance tracing are all off. Message contents, conversation names, credentials, the push identity and the server address are not sent. `Rybbit.init` runs with `autoTrackErrors: false` — errors belong to Sentry, which scrubs them first, and Rybbit's own handler would additionally take over `FlutterError.onError` from under the Sentry integration.
+`sendDefaultPii`, `attachScreenshot`, `enablePrintBreadcrumbs` and performance tracing are all off. Log lines written with `print` or `debugPrint` stay on the device, because they name accounts, rooms and call sessions. Message contents, conversation names, credentials, the push identity and the server address are not sent. `Rybbit.init` runs with `autoTrackErrors: false` — errors belong to Sentry, which scrubs them first, and Rybbit's own handler would additionally take over `FlutterError.onError` from under the Sentry integration.
 
 Neither SDK may bring down the application start: telemetry is diagnostics, not a feature the user asked for. A failure of `Rybbit.init` is swallowed and the app keeps running without analytics.
 

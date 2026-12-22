@@ -84,8 +84,15 @@ final class TelemetryScrubber {
     caseSensitive: false,
   );
 
-  /// Replaces every absolute URL with its scheme and a placeholder host, and
-  /// removes anything that looks like a credential.
+  // dart:io names the server without a scheme, so the URL pattern misses it.
+  static final _socketHost = RegExp(
+    r"(host lookup: ')[^']*(?=')|(address = )[^\s,)]+",
+    caseSensitive: false,
+  );
+
+  /// Replaces every absolute URL with its scheme and a placeholder host, drops
+  /// the server name from socket errors, and removes anything that looks like a
+  /// credential.
   ///
   /// Paths go too: `…/call/<token>` and `…/ocs/v2.php/apps/spreed/…` name a
   /// room and a server layout, neither of which helps diagnose a crash.
@@ -93,12 +100,16 @@ final class TelemetryScrubber {
     if (value.isEmpty) {
       return value;
     }
-    return value.replaceAll(_credential, '<redacted>').replaceAllMapped(_url, (
-      match,
-    ) {
-      final uri = Uri.tryParse(match[0]!);
-      return uri == null ? '<url>' : '${uri.scheme}://<host>';
-    });
+    return value
+        .replaceAll(_credential, '<redacted>')
+        .replaceAllMapped(_url, (match) {
+          final uri = Uri.tryParse(match[0]!);
+          return uri == null ? '<url>' : '${uri.scheme}://<host>';
+        })
+        .replaceAllMapped(
+          _socketHost,
+          (match) => '${match[1] ?? match[2]}<host>',
+        );
   }
 }
 

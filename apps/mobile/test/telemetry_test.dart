@@ -128,6 +128,20 @@ void main() {
       }
     });
 
+    test('a socket error loses the bare server name', () {
+      for (final message in const [
+        "SocketException: Failed host lookup: 'cloud.example.invalid' "
+            '(OS Error: No address associated with hostname, errno = 7)',
+        'SocketException: Connection refused (OS Error: Connection refused, '
+            'errno = 111), address = cloud.example.invalid, port = 443',
+      ]) {
+        final scrubbed = scrubber.scrub(message);
+        expect(scrubbed, isNot(contains('cloud.example.invalid')));
+        expect(scrubbed, contains('<host>'));
+        expect(scrubbed, contains('errno = '));
+      }
+    });
+
     test('ordinary text is left alone', () {
       const plain = 'RangeError: index 5 out of range';
       expect(scrubber.scrub(plain), plain);

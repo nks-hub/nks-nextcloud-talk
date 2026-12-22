@@ -27,6 +27,7 @@ void main() {
     expect(options.enableAutoNativeBreadcrumbs, isTrue);
     expect(options.enableMemoryPressureBreadcrumbs, isFalse);
     expect(options.enableScopeSync, isTrue);
+    expect(options.enablePrintBreadcrumbs, isFalse);
   });
 
   test('release gate scope retains only allowlisted runtime tags', () async {

@@ -113,6 +113,9 @@ void configureSentryOptions(
     // a room token or a server address is either off or scrubbed.
     ..sendDefaultPii = false
     ..attachScreenshot = false
+    // Log lines name accounts, rooms and call sessions as free text, which no
+    // scrubber can recognise. They stay in the device log.
+    ..enablePrintBreadcrumbs = false
     // Automatic tracing can expose server URLs and room tokens.
     ..tracesSampleRate = 0
     ..beforeBreadcrumb = scrubSentryBreadcrumb
