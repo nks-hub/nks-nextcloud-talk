@@ -1016,6 +1016,16 @@ void main() {
       await t.pumpAndSettle();
       const reply = 'First line\nSecond line';
       await t.enterText(field, reply);
+      await t.pumpAndSettle();
+      final editor = t.state<EditableTextState>(
+        find.descendant(of: field, matching: find.byType(EditableText)),
+      );
+      final box = editor.renderEditable;
+      final caret = box.getLocalRectForCaret(
+        const TextPosition(offset: reply.length),
+      );
+      expect(caret.top, greaterThanOrEqualTo(-1));
+      expect(caret.bottom, lessThanOrEqualTo(box.size.height + 1));
       writeError = 503;
       await tap(t, send);
       await pumpUntilCondition(

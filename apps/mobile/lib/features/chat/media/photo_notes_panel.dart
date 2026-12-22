@@ -489,7 +489,9 @@ class _PhotoComposer extends StatelessWidget {
     // A phone held sideways, where the keyboard leaves room for one line.
     final cramped = height < 480;
     const inset = 12.0;
-    // One line high, not a one-line field: that would strip line breaks.
+    // One line high, not a one-line field: that would strip line breaks. The
+    // extra pixel matters, EditableText does not scroll to a caret that is as
+    // tall as the field.
     final line = scaler.scale(style.fontSize!) * style.height!;
     return Material(
       color: colors.surface,
@@ -509,7 +511,7 @@ class _PhotoComposer extends StatelessWidget {
                   ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: compact
-                          ? (line + 2 * inset).ceilToDouble()
+                          ? (line + 2 * inset).ceilToDouble() + 1
                           : double.infinity,
                     ),
                     child: Focus(
