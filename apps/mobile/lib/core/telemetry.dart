@@ -86,7 +86,7 @@ final class TelemetryScrubber {
 
   // dart:io names the server without a scheme, so the URL pattern misses it.
   static final _socketHost = RegExp(
-    r"(host lookup: ')[^']*(?=')|(address = )[^\s,)]+",
+    r"(host lookup: ')[^']*(?=')|((?:address = |\bhost: ))[^\s,)]+",
     caseSensitive: false,
   );
 

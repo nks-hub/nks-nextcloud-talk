@@ -134,11 +134,13 @@ void main() {
             '(OS Error: No address associated with hostname, errno = 7)',
         'SocketException: Connection refused (OS Error: Connection refused, '
             'errno = 111), address = cloud.example.invalid, port = 443',
+        'SocketException: HTTP connection timed out after 0:00:30.000000, '
+            'host: cloud.example.invalid, port: 443',
       ]) {
         final scrubbed = scrubber.scrub(message);
         expect(scrubbed, isNot(contains('cloud.example.invalid')));
         expect(scrubbed, contains('<host>'));
-        expect(scrubbed, contains('errno = '));
+        expect(scrubbed, contains(RegExp('errno = |port: 443')));
       }
     });
 
