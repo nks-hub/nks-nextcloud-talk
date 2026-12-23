@@ -28,13 +28,17 @@ mixin _RoomDetailsStateLogic on ConsumerState<RoomDetailsScreen> {
     unawaited(_loadBreakoutChildren());
   }
 
+  /// The page builds its rows lazily, so the request can fail before the row
+  /// that shows the failure exists. Without [FutureExtensions.ignore] that
+  /// counts as an unhandled error; the row still receives it once it is built.
   Future<List<Participant>> _load() {
     return ref
         .read(participantsServiceProvider)
         .fetchParticipants(
           accountId: widget.account.id,
           roomToken: widget.conversation.token,
-        );
+        )
+      ..ignore();
   }
 
   void _retry() {

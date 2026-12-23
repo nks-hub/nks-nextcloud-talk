@@ -1,6 +1,68 @@
 part of 'room_details_screen_test.dart';
 
 void _registerParticipantListTests() {
+  for (final section in ['participants', 'sip-dial-in']) {
+    testWidgets('a failed load below the fold is not an unhandled error: '
+        '$section', (tester) async {
+      final capable = await withCapabilities({'sip-support'});
+      final room = await _insertConversation(
+        database,
+        account,
+        overrides: {'participantType': 2, 'sipEnabled': 1},
+      );
+      final failing = section == 'participants'
+          ? '/participants'
+          : '/signaling/settings';
+      var failures = 0;
+      await openDetails(
+        tester,
+        forAccount: capable,
+        forConversation: room,
+        client: MockClient((request) async {
+          if (request.url.path.endsWith(failing)) {
+            failures++;
+            throw http.ClientException('offline');
+          }
+          if (request.url.path.endsWith('/participants')) {
+            return _ocsSuccess();
+          }
+          return _signalingSettingsSuccess('');
+        }),
+        height: 500,
+      );
+      final key = Key('room-details-$section');
+      final target = find.byKey(key);
+      expect(find.byKey(key, skipOffstage: false), findsNothing);
+
+      await _pumpUntil(tester, () => failures > 0);
+      await tester.runAsync(() => accounts.getAccount(account.id));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(
+        target,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await _pumpUntil(
+        tester,
+        () => find
+            .byKey(
+              Key(
+                section == 'participants'
+                    ? 'room-details-retry'
+                    : 'room-details-sip-instructions-error',
+              ),
+            )
+            .evaluate()
+            .isNotEmpty,
+      );
+      expect(failures, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    });
+  }
+
   for (final attributes in [8, 8 | 16]) {
     testWidgets(
       'channel members skip the restricted list, attributes=$attributes',

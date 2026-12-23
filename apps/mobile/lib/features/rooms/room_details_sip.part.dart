@@ -42,13 +42,15 @@ mixin _RoomSipStateLogic
     };
   }
 
+  /// Ignored for the same reason as the participant list in [_load].
   Future<String> _fetchSipDialInInstructions() {
     return ref
         .read(roomSettingsServiceProvider)
         .fetchSipDialInInstructions(
           accountId: widget.account.id,
           roomToken: widget.conversation.token,
-        );
+        )
+      ..ignore();
   }
 
   void _reloadSipDialInInstructions() {
