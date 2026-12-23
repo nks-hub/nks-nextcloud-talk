@@ -14,7 +14,7 @@ void main() {
   test('source Android manifest keeps application policies', () {
     _expectBackupDisabled(sourceManifest);
     _expectPredictiveBackEnabled(sourceManifest);
-    _expectCallPictureInPicture(sourceManifest);
+    _expectLauncherPolicy(sourceManifest);
     _expectScreenShareService(sourceManifest);
   });
 
@@ -52,7 +52,7 @@ void main() {
       );
       _expectBackupDisabled(mergedManifest);
       _expectPredictiveBackEnabled(mergedManifest);
-      _expectCallPictureInPicture(mergedManifest);
+      _expectLauncherPolicy(mergedManifest);
       _expectScreenShareService(mergedManifest);
     },
     // Ten, not two: this is the only test that runs Gradle, and on a fresh CI
@@ -115,14 +115,18 @@ void _expectBackupDisabled(File manifest) {
   );
 }
 
-/// The launcher activity must allow the small window a call shrinks into,
-/// and it must survive the size change without being recreated — otherwise
-/// the Flutter engine, and with it the call, restarts on the way in.
-void _expectCallPictureInPicture(File manifest) {
+/// Shares must reuse the engine that owns the attachment queue. Entering
+/// picture-in-picture must keep the same engine and its call alive.
+void _expectLauncherPolicy(File manifest) {
   final activity = RegExp(
     r'<activity\s[^>]*AndroidWebPushActivity[^>]*>',
   ).firstMatch(manifest.readAsStringSync())?.group(0);
   expect(activity, isNotNull, reason: 'Launcher activity is missing');
+  expect(
+    activity,
+    contains('android:launchMode="singleTask"'),
+    reason: 'An external share must return to the existing attachment owner',
+  );
   expect(
     activity,
     contains('android:supportsPictureInPicture="true"'),

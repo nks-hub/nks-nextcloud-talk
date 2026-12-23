@@ -7,6 +7,7 @@ import 'package:talk_protocol/talk_protocol.dart';
 
 enum AttachmentUploadCheckpoint {
   releaseGate,
+  preparationFailed,
   pickerPresented,
   pickerReturned,
   pickerCancelled,
@@ -138,6 +139,7 @@ final class AttachmentUploadDiagnostic {
   final Duration retryDelay;
 
   bool get capturesEvent => switch (checkpoint) {
+    AttachmentUploadCheckpoint.preparationFailed ||
     AttachmentUploadCheckpoint.pickerFailed ||
     AttachmentUploadCheckpoint.durableCopyFailed ||
     AttachmentUploadCheckpoint.admissionFailed ||
@@ -167,8 +169,15 @@ const _expectedDurableFailures = <String>{
 typedef ReportAttachmentUploadDiagnostic =
     void Function(AttachmentUploadDiagnostic diagnostic);
 
+// One incident can affect every open room and retry every ten seconds.
+final _reportedPreparationFailures = <String?>{};
+
 void reportAttachmentUploadDiagnostic(AttachmentUploadDiagnostic diagnostic) {
   if (!Sentry.isEnabled) {
+    return;
+  }
+  if (diagnostic.checkpoint == AttachmentUploadCheckpoint.preparationFailed &&
+      !_reportedPreparationFailures.add(diagnostic.errorClass)) {
     return;
   }
   final tags = attachmentUploadDiagnosticTags(diagnostic);

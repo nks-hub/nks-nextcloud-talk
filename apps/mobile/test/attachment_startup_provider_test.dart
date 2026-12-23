@@ -12,6 +12,7 @@ import 'package:nextcloudtalk/app_providers.dart';
 import 'package:nextcloudtalk/data/account_repository.dart';
 import 'package:nextcloudtalk/data/app_database.dart';
 import 'package:nextcloudtalk/data/attachment_repository.dart';
+import 'package:nextcloudtalk/data/credential_vault.dart';
 import 'package:nextcloudtalk/features/chat/attachment_service.dart';
 import 'package:nextcloudtalk/features/chat/chat_attachment_context.dart';
 import 'package:nextcloudtalk/features/chat/chat_room_pane.dart';
@@ -75,6 +76,57 @@ void main() {
       () => container.read(provider).valueOrNull?.profile.enabled == true,
     );
   });
+
+  for (final stalledRead in [1, 2]) {
+    testWidgets('a stalled credential read ($stalledRead) does not pin the '
+        'attachment check', (tester) async {
+      var requests = 0;
+      final fixture = await _attachmentStartupFixture(
+        tester,
+        capabilityStatus: () {
+          requests++;
+          return 200;
+        },
+      );
+      final vault = _DelayedVault(fixture.vault, stalledRead);
+      var starts = 0;
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(fixture.database),
+          credentialVaultProvider.overrideWithValue(vault),
+          nextcloudApiProvider.overrideWithValue(fixture.api),
+          attachmentSourceProvider.overrideWith((_) => fixture.source),
+          attachmentServiceProvider.overrideWith((_) {
+            starts++;
+            return fixture.service;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      final provider = chatAttachmentDependenciesProvider((
+        accountId: fixture.account.id,
+        roomToken: fixture.conversation.token,
+        threadId: null,
+      ));
+      addTearDown(container.listen(provider, (_, _) {}).close);
+      await pumpUntilCondition(tester, () => vault.reads == stalledRead);
+      await tester.pump(const Duration(seconds: 31));
+      expect(container.read(provider).error, isA<TimeoutException>());
+      await tester.pump(const Duration(seconds: 10));
+      await pumpUntilCondition(
+        tester,
+        () => container.read(provider).valueOrNull?.profile.enabled == true,
+        timeout: const Duration(seconds: 3),
+      );
+
+      vault.delayed.complete('stale-password');
+      await tester.pump(const Duration(seconds: 11));
+      expect(container.read(provider).requireValue.profile.enabled, isTrue);
+      expect(vault.reads, stalledRead + 2);
+      expect(starts, 1);
+      expect(requests, 1);
+    });
+  }
 
   for (final trigger in _RetryTrigger.values) {
     testWidgets('the composer recovers from failed attachment startup on '
@@ -255,6 +307,29 @@ void main() {
       await started.future.timeout(const Duration(seconds: 1));
     },
   );
+}
+
+/// Holds one platform reply beyond the deadline, then serves normal reads.
+final class _DelayedVault implements CredentialVault {
+  _DelayedVault(this.delegate, this.stalledRead);
+
+  final CredentialVault delegate;
+  final int stalledRead;
+  final delayed = Completer<String?>();
+  int reads = 0;
+
+  @override
+  Future<String?> readAppPassword(String accountId) => ++reads == stalledRead
+      ? delayed.future
+      : delegate.readAppPassword(accountId);
+
+  @override
+  Future<void> writeAppPassword(String accountId, String appPassword) =>
+      delegate.writeAppPassword(accountId, appPassword);
+
+  @override
+  Future<void> deleteAppPassword(String accountId) =>
+      delegate.deleteAppPassword(accountId);
 }
 
 Future<

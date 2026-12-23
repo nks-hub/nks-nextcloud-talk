@@ -18,6 +18,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:talk_protocol/talk_protocol.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'core/attachment_upload_telemetry.dart';
 import 'core/background_drain.dart';
 import 'core/giphy_reference_load_coordinator.dart';
 import 'core/connectivity_wake_source.dart';

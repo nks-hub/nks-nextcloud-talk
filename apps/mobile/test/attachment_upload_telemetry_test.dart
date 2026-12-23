@@ -60,6 +60,22 @@ void main() {
     expect(event.exceptions, isNull);
   });
 
+  test('a blocked attachment runtime reports only the stage', () {
+    const diagnostic = AttachmentUploadDiagnostic(
+      checkpoint: AttachmentUploadCheckpoint.preparationFailed,
+      uiPhase: AttachmentUploadUiPhase.preparing,
+      failure: AttachmentUploadFailure.unavailable,
+      errorClass: 'runtime-timeout',
+    );
+    expect(diagnostic.capturesEvent, isTrue);
+    final event = buildAttachmentUploadSentryEvent(diagnostic);
+    expect(event.tags?['attachment.error_class'], 'runtime-timeout');
+    expect(event.user, isNull);
+    expect(event.request, isNull);
+    expect(event.breadcrumbs, isEmpty);
+    expect(event.exceptions, isNull);
+  });
+
   test('the durable failure code travels as its own tag', () {
     final tags = attachmentUploadDiagnosticTags(
       const AttachmentUploadDiagnostic(

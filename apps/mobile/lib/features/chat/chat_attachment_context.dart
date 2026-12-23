@@ -178,12 +178,7 @@ final class ChatAttachmentContextResolver {
       roomToken: roomToken,
       missingIsContextChange: false,
     );
-    final appPassword = await _credentials.readAppPassword(accountId.value);
-    if (appPassword == null || appPassword.isEmpty) {
-      throw const ChatAttachmentContextException(
-        ChatAttachmentContextError.credentialMissing,
-      );
-    }
+    final appPassword = await _readPassword(accountId);
     final server = _parseServer(initial.account.serverUrl);
 
     final CapabilitySnapshot capabilities;
@@ -247,12 +242,7 @@ final class ChatAttachmentContextResolver {
         ChatAttachmentContextError.contextChanged,
       );
     }
-    final currentPassword = await _credentials.readAppPassword(accountId.value);
-    if (currentPassword == null || currentPassword.isEmpty) {
-      throw const ChatAttachmentContextException(
-        ChatAttachmentContextError.credentialMissing,
-      );
-    }
+    final currentPassword = await _readPassword(accountId);
     if (currentPassword != appPassword) {
       throw const ChatAttachmentContextException(
         ChatAttachmentContextError.contextChanged,
@@ -299,6 +289,20 @@ final class ChatAttachmentContextResolver {
       credentialGeneration: storedCapabilities.credentialGeneration,
       capabilityGeneration: storedCapabilities.generation,
     );
+  }
+
+  /// Expire the platform read itself so a late reply cannot reach the server
+  /// or write capabilities after a retry has already succeeded.
+  Future<String> _readPassword(AccountId accountId) async {
+    final password = await _credentials
+        .readAppPassword(accountId.value)
+        .timeout(const Duration(seconds: 30));
+    if (password == null || password.isEmpty) {
+      throw const ChatAttachmentContextException(
+        ChatAttachmentContextError.credentialMissing,
+      );
+    }
+    return password;
   }
 
   Future<_ResolvedAttachmentAuthority?> _storedAuthority(

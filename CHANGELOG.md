@@ -8,6 +8,11 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## Unreleased
+
+- On Android, sharing into OwnTalk or opening a conversation link reuses the window that owns the attachment queue. A second window could leave attachments unavailable until the first one closed.
+- The attachment check retries if the device stops answering a credential request. A late answer cannot undo the retry.
+
 ## 1.4.2 (144) - 22 December 2026
 
 - A slow or refused answer from the server no longer closes notes on a photo and deletes the text you were writing. In a conversation that was locked meanwhile, the text stays and the notes become read-only.

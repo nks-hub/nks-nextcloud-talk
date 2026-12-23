@@ -365,6 +365,7 @@ final chatAttachmentDependenciesProvider = FutureProvider.autoDispose
             skipLoadingOnRefresh: false,
             data: (ready) => ready,
             error: (error, stack) {
+              _reportAttachmentPreparationFailure(ref, error);
               if (error is! ChatAttachmentContextException ||
                   error.code ==
                       ChatAttachmentContextError.capabilitiesUnavailable ||
@@ -378,9 +379,12 @@ final chatAttachmentDependenciesProvider = FutureProvider.autoDispose
               const limit = Duration(seconds: 30);
               final expired = Completer<ChatAttachmentDependencies>();
               final timer = Timer(limit, () {
-                expired.completeError(
-                  TimeoutException('Preparing chat attachments', limit),
+                final error = TimeoutException(
+                  'Preparing chat attachments',
+                  limit,
                 );
+                _reportAttachmentPreparationFailure(ref, error);
+                expired.completeError(error);
               });
               ref.onDispose(timer.cancel);
               return Future.any([
@@ -390,6 +394,36 @@ final chatAttachmentDependenciesProvider = FutureProvider.autoDispose
             },
           );
     });
+
+/// Use only fixed stage names or protocol codes, never an exception message.
+void _reportAttachmentPreparationFailure(Ref ref, Object error) {
+  if (error is ChatAttachmentContextException &&
+      (error.code == ChatAttachmentContextError.capabilitiesUnavailable ||
+          error.code == ChatAttachmentContextError.contextChanged ||
+          error.code == ChatAttachmentContextError.reauthenticationRequired ||
+          error.code == ChatAttachmentContextError.readOnly ||
+          error.code == ChatAttachmentContextError.federatedUnsupported)) {
+    return;
+  }
+  final stage = !ref.read(attachmentSourceProvider).unwrapPrevious().hasValue
+      ? 'source'
+      : !ref.read(attachmentServiceProvider).unwrapPrevious().hasValue
+      ? 'runtime'
+      : 'profile';
+  final code = switch (error) {
+    ChatAttachmentContextException(:final code) => code.name,
+    TimeoutException() => '$stage-timeout',
+    _ => '$stage-failure',
+  };
+  reportAttachmentUploadDiagnostic(
+    AttachmentUploadDiagnostic(
+      checkpoint: AttachmentUploadCheckpoint.preparationFailed,
+      uiPhase: AttachmentUploadUiPhase.preparing,
+      failure: AttachmentUploadFailure.unavailable,
+      errorClass: code,
+    ),
+  );
+}
 
 void _scheduleAttachmentCheckRetry(Ref ref, ChatRoomProviderKey key) {
   var waiting = true;
