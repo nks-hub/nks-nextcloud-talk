@@ -1,1 +1,1 @@
-Rozepsaná poznámka na fotce se neztratí, když server odpoví pozdě nebo požadavek odmítne, a neuloží se dvakrát. Klávesnice zůstane po odeslání otevřená. Značky nezmizí pod otevřenou nabídkou a nové odpovědi chodí i po delší nečinnosti. Esc zavře nejdřív nabídku nad textem. Soubor bez popisku ukáže název jen jednou.
+Oprava příloh: když do OwnTalku něco sdílíš nebo otevřeš odkaz na konverzaci, použije se už otevřené okno. Druhé okno mohlo přílohy zablokovat, dokud se první nezavřelo. Když telefon do 30 sekund nevydá uložené přihlášení, příprava příloh se spustí znovu.
