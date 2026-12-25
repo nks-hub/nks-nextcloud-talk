@@ -162,6 +162,7 @@ final class _ClipboardImageOfferState extends ConsumerState<ClipboardImageOffer>
     if (source.survivesRestart(id)) {
       unawaited(memory.write(id));
     }
+    source.forget();
   }
 
   @override

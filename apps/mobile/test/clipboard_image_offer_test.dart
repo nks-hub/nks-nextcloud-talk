@@ -266,6 +266,44 @@ void main() {
     expect(clipboard.reads, 2);
   });
 
+  testWidgets('an answered clip is no longer kept by the platform', (
+    tester,
+  ) async {
+    clipboard.copyImage('clip-1', tinyPng);
+    await pumpComposer(tester);
+    await focusField(tester);
+    expect(clipboard.forgets, 0, reason: 'a waiting offer may be read again');
+    await tester.tap(find.byKey(const Key('clipboard-image-offer-dismiss')));
+    await settle(tester);
+    expect(clipboard.forgets, 1);
+
+    clipboard.copyImage('clip-2', tinyPng);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('clipboard-image-offer-attach')));
+    await settle(tester);
+    expect(clipboard.forgets, 2);
+  });
+
+  testWidgets('only the Android side is asked to drop a kept image', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.nkshub.nextcloudtalk/clipboard_image');
+    final asked = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      asked.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    ChannelClipboardImageSource.ios.forget();
+    ChannelClipboardImageSource.linux.forget();
+    ChannelClipboardImageSource.android.forget();
+    await tester.pump();
+
+    expect(asked, ['forget']);
+  });
+
   testWidgets('an answered clip stays answered across a restart when its '
       'identity does', (tester) async {
     clipboard

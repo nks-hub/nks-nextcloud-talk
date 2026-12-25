@@ -51,6 +51,9 @@ final class _LiveClipboardSource implements ClipboardImageSource {
 
   @override
   bool get offersWhileVisible => _windows.offersWhileVisible;
+
+  @override
+  void forget() => _windows.forget();
 }
 
 /// Puts a [width] x [height] picture on the clipboard from a separate

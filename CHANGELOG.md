@@ -10,7 +10,7 @@ Builds 1 and 3 came into being before the closed testing on Play and went only t
 
 ## Unreleased
 
-- On Android, the clipboard image suggestion keeps its preview after OwnTalk is updated or force-stopped. Android takes the access to the copied picture back at that moment and does not give it again, so the suggestion stayed without a preview and without the send button until something else was copied.
+- On Android, the clipboard image suggestion keeps its preview after OwnTalk is updated or force-stopped. Android takes the access to the copied picture back at that moment and does not give it again, so the suggestion stayed without a preview and without the send button until something else was copied. The copy OwnTalk keeps for this goes once the suggestion is answered or the clipboard is emptied, and a picture its source marked as sensitive is not kept at all.
 - On older Samsung phones, checked on Android 10, a screenshot is offered as a clipboard image. Samsung keeps it in its own clipboard there, where OwnTalk did not look.
 
 ## 1.4.3 (146) - 23 December 2026

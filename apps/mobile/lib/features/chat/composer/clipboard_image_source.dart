@@ -40,6 +40,10 @@ abstract interface class ClipboardImageSource {
   /// while the window is visible, focused or not, and the message field need
   /// not hold the focus.
   bool get offersWhileVisible;
+
+  /// Drops the copy of the image the platform keeps for a clip it may be
+  /// asked for again. Called once the clip was answered.
+  void forget();
 }
 
 final clipboardImageSourceProvider = Provider<ClipboardImageSource?>((ref) {
@@ -122,6 +126,7 @@ final class ChannelClipboardImageSource implements ClipboardImageSource {
     required this.readNeedsConsent,
     required this.idSurvivesRestart,
     this.offersWhileVisible = false,
+    this.keepsImage = false,
     Listenable? watch,
   }) : _watch = watch {
     if (watch == null) {
@@ -140,6 +145,7 @@ final class ChannelClipboardImageSource implements ClipboardImageSource {
       ChannelClipboardImageSource._(
         readNeedsConsent: false,
         idSurvivesRestart: (id) => !id.startsWith('android-change-'),
+        keepsImage: true,
       );
 
   // iOS asks the person before the app may see what another app put on the
@@ -186,6 +192,10 @@ final class ChannelClipboardImageSource implements ClipboardImageSource {
   @override
   final bool offersWhileVisible;
 
+  /// Whether the platform side keeps the image it read. Android does: it
+  /// takes the access to a clip back when the app is updated.
+  final bool keepsImage;
+
   @override
   Future<String?> peek() {
     final pending = _peeking;
@@ -206,6 +216,21 @@ final class ChannelClipboardImageSource implements ClipboardImageSource {
   @override
   Future<Uint8List?> read() =>
       _channel.invokeMethod<Uint8List>('read', clipboardImageMaximumBytes);
+
+  @override
+  void forget() {
+    if (keepsImage) {
+      unawaited(_forget());
+    }
+  }
+
+  Future<void> _forget() async {
+    try {
+      await _channel.invokeMethod<void>('forget');
+    } on Object {
+      // The copy then goes when the clipboard gets its next clip.
+    }
+  }
 
   Future<bool> writePng(Uint8List bytes) async =>
       await _channel.invokeMethod<bool>('writePng', bytes) ?? false;
@@ -231,6 +256,9 @@ final class WindowsClipboardImageSource implements ClipboardImageSource {
 
   @override
   bool get offersWhileVisible => true;
+
+  @override
+  void forget() {}
 
   // The sequence number starts over with the Windows session, so a stored
   // one could match an unrelated clip after a reboot.

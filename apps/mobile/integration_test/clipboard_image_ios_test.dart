@@ -131,6 +131,9 @@ final class _CountedSource implements ClipboardImageSource {
 
   @override
   bool get offersWhileVisible => _source.offersWhileVisible;
+
+  @override
+  void forget() => _source.forget();
 }
 
 void main() {

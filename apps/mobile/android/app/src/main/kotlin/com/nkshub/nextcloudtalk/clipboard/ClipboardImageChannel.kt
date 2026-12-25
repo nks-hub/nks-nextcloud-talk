@@ -20,6 +20,7 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -38,10 +39,10 @@ import java.util.concurrent.TimeUnit
 class ClipboardImageChannel(
     private val context: Context,
     messenger: BinaryMessenger,
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor(),
 ) : MethodChannel.MethodCallHandler {
     private val channel = MethodChannel(messenger, CHANNEL_NAME)
     private val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val kept = KeptClipboardImage(File(context.cacheDir, "clipboard-offer"))
 
@@ -60,8 +61,11 @@ class ClipboardImageChannel(
     private var changes = 0L
     private val listener = ClipboardManager.OnPrimaryClipChangedListener {
         changes++
-        windowFocused()
+        announceChange()
     }
+
+    // Without the focus Android reports no clip whatever the clipboard holds.
+    private var focused = false
 
     init {
         channel.setMethodCallHandler(this)
@@ -86,6 +90,10 @@ class ClipboardImageChannel(
                     }
                     mainHandler.post { result.success(bytes) }
                 }
+            }
+            "forget" -> {
+                forgetKeptBut(null)
+                result.success(null)
             }
             "writePng" -> {
                 val bytes = call.arguments as? ByteArray
@@ -112,18 +120,24 @@ class ClipboardImageChannel(
 
     private fun peek(): String? {
         SamsungImageClip.latest(samsung)?.use { image ->
-            kept.forgetAllBut(null)
+            forgetKeptBut(null)
             return image.id
         }
         val description = try {
             clipboard.primaryClipDescription
         } catch (_: SecurityException) {
             null
-        } ?: return null
-        // Only a clip Android does report replaces the kept one: a window
-        // without the focus is told there is none.
-        return clipId(description, changes).also(kept::forgetAllBut)
+        }
+        if (description == null) {
+            if (focused) forgetKeptBut(null)
+            return null
+        }
+        return clipId(description, changes).also(::forgetKeptBut)
     }
+
+    // Queued behind a read under way, which would otherwise write its copy
+    // after this.
+    private fun forgetKeptBut(id: String?) = executor.execute { kept.forgetAllBut(id) }
 
     private fun read(maximumBytes: Int): ByteArray? {
         SamsungImageClip.latest(samsung)?.use { image -> return image.read(maximumBytes) }
@@ -156,7 +170,12 @@ class ClipboardImageChannel(
         return true
     }
 
-    fun windowFocused() {
+    fun windowFocusChanged(hasFocus: Boolean) {
+        focused = hasFocus
+        if (hasFocus) announceChange()
+    }
+
+    private fun announceChange() {
         channel.invokeMethod("changed", null)
     }
 
@@ -179,6 +198,9 @@ class ClipboardImageFileProvider : FileProvider()
  * content back from an app that is updated or force-stopped and does not
  * grant it again for the same clip, so without the copy that clip could be
  * neither previewed nor sent until something else is copied.
+ *
+ * An owner that has deleted the image looks the same from here, so such a
+ * clip is served from the copy as well, for as long as it is on the clipboard.
  */
 internal class KeptClipboardImage(private val directory: File) {
     /** The image of [clip], named [id]: from its owner, or else the copy. */
@@ -197,7 +219,7 @@ internal class KeptClipboardImage(private val directory: File) {
                 null
             }
         }
-        if (!copy.isFile) {
+        if (!copy.isFile && !clip.description.isSensitive()) {
             try {
                 if (directory.mkdirs() || directory.isDirectory) {
                     val part = File(directory, copy.name + PART_SUFFIX)
@@ -226,6 +248,11 @@ internal class KeptClipboardImage(private val directory: File) {
     private fun copyOf(id: String?): File? =
         id?.takeUnless { it.startsWith(CHANGE_COUNT_PREFIX) }?.let { File(directory, it) }
 
+    // What the copying app asked the system not to show, on Android 13 and
+    // later, is not written to disk either.
+    private fun ClipDescription.isSensitive(): Boolean =
+        extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
+
     private companion object {
         const val PART_SUFFIX = ".part"
     }
@@ -241,7 +268,10 @@ internal class SamsungImageClip private constructor(
     private val descriptor: ParcelFileDescriptor,
 ) : Closeable {
     fun read(maximumBytes: Int): ByteArray? = try {
-        ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { readCapped(it, maximumBytes) }
+        ParcelFileDescriptor.AutoCloseInputStream(descriptor)
+            .use { readCapped(it, maximumBytes) }
+            // Empty while the screenshot is still being written.
+            ?.takeIf { it.isNotEmpty() }
     } catch (_: IOException) {
         null
     }

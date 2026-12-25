@@ -2,12 +2,21 @@ package com.nkshub.nextcloudtalk.clipboard
 
 import android.content.ClipData
 import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.pm.ProviderInfo
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.os.PersistableBundle
 import androidx.core.content.FileProvider
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -175,7 +184,85 @@ class ClipboardImageChannelTest {
         assertNull(SamsungImageClip.latest(Any()))
     }
 
-    private inner class RevocableImage(private val image: java.io.File) {
+    @Test
+    fun aSamsungImageThatReadsEmptyIsNoImage() {
+        // The file is there before the screenshot has been written into it.
+        val service = FakeSamsungClipboard(FakeSamsungImageClip(79, files.newFile()))
+
+        assertNull(checkNotNull(SamsungImageClip.latest(service)).use { it.read(1024) })
+    }
+
+    @Test
+    fun anImageItsSourceMarkedSensitiveIsNotKept() {
+        val bytes = byteArrayOf(9, 8, 7, 6)
+        val source = RevocableImage(files.newFile().apply { writeBytes(bytes) })
+        val clip = source.publish("content://clipboard.test/sensitive")
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+        val resolver = RuntimeEnvironment.getApplication().contentResolver
+        val directory = files.newFolder()
+        val kept = KeptClipboardImage(directory)
+
+        assertArrayEquals(bytes, kept.read(clip, "android-17", resolver, bytes.size))
+        source.revoked = true
+
+        assertEquals(emptyList<String>(), directory.list()?.toList())
+        assertNull(kept.read(clip, "android-17", resolver, bytes.size))
+    }
+
+    @Test
+    fun onlyAFocusedWindowThatFindsNoClipDropsTheKeptImage() {
+        val fixture = channelWithKeptImage("content://clipboard.test/cleared")
+        fixture.clipboard.clearPrimaryClip()
+
+        // Without the focus Android reports no clip whatever is there.
+        fixture.channel.windowFocusChanged(false)
+        fixture.call("peek")
+        assertEquals(1, fixture.kept().size)
+
+        fixture.channel.windowFocusChanged(true)
+        fixture.call("peek")
+        assertEquals(emptyList<String>(), fixture.kept())
+    }
+
+    @Test
+    fun anAnsweredClipIsNoLongerKept() {
+        val fixture = channelWithKeptImage("content://clipboard.test/answered")
+
+        fixture.call("forget")
+
+        assertEquals(emptyList<String>(), fixture.kept())
+    }
+
+    private fun channelWithKeptImage(address: String): ChannelFixture {
+        val context = RuntimeEnvironment.getApplication()
+        val clip = RevocableImage(files.newFile().apply { writeBytes(byteArrayOf(9, 8, 7, 6)) })
+            .publish(address)
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(clip)
+        val fixture = ChannelFixture(
+            ClipboardImageChannel(context, NoopMessenger(), InlineExecutor()),
+            clipboard,
+            File(context.cacheDir, "clipboard-offer"),
+        )
+        fixture.call("read", 1024)
+        assertEquals(1, fixture.kept().size)
+        return fixture
+    }
+
+    private class ChannelFixture(
+        val channel: ClipboardImageChannel,
+        val clipboard: ClipboardManager,
+        private val directory: File,
+    ) {
+        fun call(method: String, arguments: Any? = null) =
+            channel.onMethodCall(MethodCall(method, arguments), IgnoredResult())
+
+        fun kept(): List<String> = directory.list()?.toList().orEmpty()
+    }
+
+    private inner class RevocableImage(private val image: File) {
         var revoked = false
 
         fun publish(address: String): ClipData {
@@ -213,7 +300,7 @@ class FakeSamsungClipboard(private val latest: Any?) {
 
 class FakeSamsungImageClip(
     val clipId: Long,
-    private val image: java.io.File,
+    private val image: File,
     private val secret: Boolean = false,
 ) {
     fun getImageFileDescriptor(): ParcelFileDescriptor =
@@ -226,4 +313,48 @@ class FakeSamsungUriClip {
     val clipId = 5L
 
     fun isProtected() = false
+}
+
+private class InlineExecutor : AbstractExecutorService() {
+    private var down = false
+
+    override fun execute(command: Runnable) = command.run()
+
+    override fun shutdown() {
+        down = true
+    }
+
+    override fun shutdownNow(): List<Runnable> {
+        down = true
+        return emptyList()
+    }
+
+    override fun isShutdown() = down
+
+    override fun isTerminated() = down
+
+    override fun awaitTermination(timeout: Long, unit: TimeUnit) = true
+}
+
+private class IgnoredResult : MethodChannel.Result {
+    override fun success(result: Any?) = Unit
+
+    override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) = Unit
+
+    override fun notImplemented() = Unit
+}
+
+private class NoopMessenger : BinaryMessenger {
+    override fun send(channel: String, message: ByteBuffer?) = Unit
+
+    override fun send(
+        channel: String,
+        message: ByteBuffer?,
+        callback: BinaryMessenger.BinaryReply?,
+    ) = Unit
+
+    override fun setMessageHandler(
+        channel: String,
+        handler: BinaryMessenger.BinaryMessageHandler?,
+    ) = Unit
 }

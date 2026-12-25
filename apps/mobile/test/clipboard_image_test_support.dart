@@ -18,6 +18,7 @@ final class FakeClipboardImageSource implements ClipboardImageSource {
 
   int peeks = 0;
   int reads = 0;
+  int forgets = 0;
 
   /// Whether a clip keeps its identity across an app restart.
   bool durable = true;
@@ -68,6 +69,9 @@ final class FakeClipboardImageSource implements ClipboardImageSource {
 
   @override
   bool offersWhileVisible = false;
+
+  @override
+  void forget() => forgets++;
 
   @override
   Future<String?> peek() async {
