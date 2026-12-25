@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Phones on Android 10 can carry Mali GPU drivers r17 to r23, which lose a
+         texture uploaded under a reused name (Arm erratum 1792661). Impeller then
+         aborts the process, often right after launch. Flutter works around
+         it from 3.50.0 on (flutter/flutter#192158); until the app is built with
+         that, Android 10 renders with Skia. Flutter does not use Impeller on older
+         versions anyway. -->
+    <bool name="enable_impeller">false</bool>
+</resources>
