@@ -8,10 +8,12 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
-## Unreleased
+## 1.4.4 (148) - 25 December 2026
 
 - On Android, the clipboard image suggestion keeps its preview after OwnTalk is updated or force-stopped. Android takes the access to the copied picture back at that moment and does not give it again, so the suggestion stayed without a preview and without the send button until something else was copied. The copy OwnTalk keeps for this goes once the suggestion is answered or the clipboard is emptied, and a picture its source marked as sensitive is not kept at all.
 - On older Samsung phones, checked on Android 10, a screenshot is offered as a clipboard image. Samsung keeps it in its own clipboard there, where OwnTalk did not look.
+- On Android 10 phones with a Mali graphics chip, such as the Galaxy S9, OwnTalk no longer closes by itself shortly after launch. A fault in the graphics driver stopped the app while it was loading pictures.
+- If the connection drops while conversation details are loading, the app no longer reports a crash. The section that failed still shows the error and can be loaded again.
 
 ## 1.4.3 (146) - 23 December 2026
 
