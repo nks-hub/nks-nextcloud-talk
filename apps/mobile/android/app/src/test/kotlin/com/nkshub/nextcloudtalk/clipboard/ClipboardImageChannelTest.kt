@@ -99,6 +99,99 @@ class ClipboardImageChannelTest {
         assertArrayEquals(bytes, readClipboardImage(clip, resolver, bytes.size))
     }
 
+    @Test
+    fun anImageReadOnceIsStillReadAfterAndroidTakesTheAccessBack() {
+        val bytes = byteArrayOf(9, 8, 7, 6)
+        val source = RevocableImage(files.newFile().apply { writeBytes(bytes) })
+        val clip = source.publish("content://clipboard.test/revoked")
+        val resolver = RuntimeEnvironment.getApplication().contentResolver
+        val kept = KeptClipboardImage(files.newFolder())
+
+        assertArrayEquals(bytes, kept.read(clip, "android-17", resolver, bytes.size))
+        source.revoked = true
+
+        assertArrayEquals(bytes, kept.read(clip, "android-17", resolver, bytes.size))
+        assertNull(kept.read(clip, "android-17", resolver, bytes.size - 1))
+    }
+
+    @Test
+    fun theKeptImageIsDroppedOnceTheClipboardHoldsAnotherClip() {
+        val bytes = byteArrayOf(9, 8, 7, 6)
+        val source = RevocableImage(files.newFile().apply { writeBytes(bytes) })
+        val clip = source.publish("content://clipboard.test/replaced")
+        val resolver = RuntimeEnvironment.getApplication().contentResolver
+        val directory = files.newFolder()
+        val kept = KeptClipboardImage(directory)
+        kept.read(clip, "android-17", resolver, bytes.size)
+
+        kept.forgetAllBut("android-17")
+        assertEquals(listOf("android-17"), directory.list()?.toList())
+        kept.forgetAllBut("android-18")
+        source.revoked = true
+
+        assertEquals(emptyList<String>(), directory.list()?.toList())
+        assertNull(kept.read(clip, "android-17", resolver, bytes.size))
+    }
+
+    @Test
+    fun aClipNamedByTheChangeCountIsNotKept() {
+        // The count starts over with the process, so the name can come back
+        // for another clip.
+        val bytes = byteArrayOf(9, 8, 7, 6)
+        val source = RevocableImage(files.newFile().apply { writeBytes(bytes) })
+        val clip = source.publish("content://clipboard.test/unnamed")
+        val resolver = RuntimeEnvironment.getApplication().contentResolver
+        val kept = KeptClipboardImage(files.newFolder())
+
+        assertArrayEquals(bytes, kept.read(clip, "android-change-1", resolver, bytes.size))
+        source.revoked = true
+
+        assertNull(kept.read(clip, "android-change-1", resolver, bytes.size))
+    }
+
+    @Test
+    fun samsungsNewestImageIsReadThroughItsDescriptor() {
+        val bytes = byteArrayOf(4, 3, 2, 1)
+        val image = files.newFile().apply { writeBytes(bytes) }
+        val service = FakeSamsungClipboard(FakeSamsungImageClip(77, image))
+
+        val clip = checkNotNull(SamsungImageClip.latest(service))
+
+        assertEquals(listOf(2), service.formats)
+        assertEquals("android-samsung-77", clip.id)
+        assertArrayEquals(bytes, clip.use { it.read(bytes.size) })
+        assertNull(checkNotNull(SamsungImageClip.latest(service)).use { it.read(bytes.size - 1) })
+    }
+
+    @Test
+    fun aSamsungClipboardWithoutANewestImageOffersNothing() {
+        val image = files.newFile().apply { writeBytes(byteArrayOf(1)) }
+
+        assertNull(SamsungImageClip.latest(null))
+        assertNull(SamsungImageClip.latest(FakeSamsungClipboard(null)))
+        // One UI 7 answers with the Android clip whatever format is asked for.
+        assertNull(SamsungImageClip.latest(FakeSamsungClipboard(FakeSamsungUriClip())))
+        assertNull(SamsungImageClip.latest(FakeSamsungClipboard(FakeSamsungImageClip(78, image, secret = true))))
+        assertNull(SamsungImageClip.latest(Any()))
+    }
+
+    private inner class RevocableImage(private val image: java.io.File) {
+        var revoked = false
+
+        fun publish(address: String): ClipData {
+            val uri = Uri.parse(address)
+            registerProvider(uri, object : FileProvider() {
+                override fun getType(uri: Uri) = if (revoked) null else "image/png"
+
+                override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+                    if (revoked) throw SecurityException("no access to $uri")
+                    return ParcelFileDescriptor.open(image, ParcelFileDescriptor.MODE_READ_ONLY)
+                }
+            })
+            return ClipData("image", arrayOf("image/png"), ClipData.Item(uri))
+        }
+    }
+
     private fun registerProvider(uri: Uri, provider: FileProvider) {
         val authority = checkNotNull(uri.authority)
         provider.attachInfo(RuntimeEnvironment.getApplication(), ProviderInfo().apply {
@@ -107,4 +200,30 @@ class ClipboardImageChannelTest {
         })
         ShadowContentResolver.registerProviderInternal(authority, provider)
     }
+}
+
+class FakeSamsungClipboard(private val latest: Any?) {
+    val formats = mutableListOf<Int>()
+
+    fun getLatestClip(format: Int): Any? {
+        formats += format
+        return latest
+    }
+}
+
+class FakeSamsungImageClip(
+    val clipId: Long,
+    private val image: java.io.File,
+    private val secret: Boolean = false,
+) {
+    fun getImageFileDescriptor(): ParcelFileDescriptor =
+        ParcelFileDescriptor.open(image, ParcelFileDescriptor.MODE_READ_ONLY)
+
+    fun isProtected() = secret
+}
+
+class FakeSamsungUriClip {
+    val clipId = 5L
+
+    fun isProtected() = false
 }

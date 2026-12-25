@@ -1,5 +1,6 @@
 package com.nkshub.nextcloudtalk.clipboard
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -9,11 +10,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import androidx.core.content.FileProvider
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -28,6 +31,9 @@ import java.util.concurrent.TimeUnit
  * time the chat returns to the foreground. `read` takes the content, which does raise
  * the notice; Dart calls it once per new clip, when the suggestion is about to
  * be shown.
+ *
+ * An image that is the newest entry of Samsung's own clipboard comes before
+ * Android's clip, see [SamsungImageClip].
  */
 class ClipboardImageChannel(
     private val context: Context,
@@ -37,9 +43,20 @@ class ClipboardImageChannel(
     private val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val kept = KeptClipboardImage(File(context.cacheDir, "clipboard-offer"))
+
+    // Asked only before Android 12: from there on, reading a clipboard shows
+    // the paste notice.
+    @SuppressLint("WrongConstant")
+    private val samsung: Any? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        context.getSystemService("semclipboard")
+    } else {
+        null
+    }
 
     // Counts the clips seen while the app runs, for releases whose description
     // carries no timestamp.
+    @Volatile
     private var changes = 0L
     private val listener = ClipboardManager.OnPrimaryClipChangedListener {
         changes++
@@ -94,17 +111,29 @@ class ClipboardImageChannel(
     }
 
     private fun peek(): String? {
+        SamsungImageClip.latest(samsung)?.use { image ->
+            kept.forgetAllBut(null)
+            return image.id
+        }
         val description = try {
             clipboard.primaryClipDescription
         } catch (_: SecurityException) {
             null
         } ?: return null
-        return clipId(description, changes)
+        // Only a clip Android does report replaces the kept one: a window
+        // without the focus is told there is none.
+        return clipId(description, changes).also(kept::forgetAllBut)
     }
 
     private fun read(maximumBytes: Int): ByteArray? {
+        SamsungImageClip.latest(samsung)?.use { image -> return image.read(maximumBytes) }
         val clip = clipboard.primaryClip ?: return null
-        return readClipboardImage(clip, context.contentResolver, maximumBytes)
+        return kept.read(
+            clip,
+            clipId(clip.description, changes),
+            context.contentResolver,
+            maximumBytes,
+        )
     }
 
     private fun writePng(bytes: ByteArray): Boolean {
@@ -144,6 +173,116 @@ class ClipboardImageChannel(
 }
 
 class ClipboardImageFileProvider : FileProvider()
+
+/**
+ * Keeps the image of the clip read last. Android takes the access to a clip's
+ * content back from an app that is updated or force-stopped and does not
+ * grant it again for the same clip, so without the copy that clip could be
+ * neither previewed nor sent until something else is copied.
+ */
+internal class KeptClipboardImage(private val directory: File) {
+    /** The image of [clip], named [id]: from its owner, or else the copy. */
+    fun read(
+        clip: ClipData,
+        id: String?,
+        resolver: ContentResolver,
+        maximumBytes: Int,
+    ): ByteArray? {
+        val bytes = readClipboardImage(clip, resolver, maximumBytes)
+        val copy = copyOf(id) ?: return bytes
+        if (bytes == null) {
+            return try {
+                copy.takeIf { it.isFile && it.length() <= maximumBytes }?.readBytes()
+            } catch (_: IOException) {
+                null
+            }
+        }
+        if (!copy.isFile) {
+            try {
+                if (directory.mkdirs() || directory.isDirectory) {
+                    val part = File(directory, copy.name + PART_SUFFIX)
+                    part.writeBytes(bytes)
+                    if (!part.renameTo(copy)) part.delete()
+                }
+            } catch (_: IOException) {
+                // The clip stays readable for as long as Android allows it.
+            }
+        }
+        return bytes
+    }
+
+    /** Drops every copy but the one of the clip named [id]. */
+    fun forgetAllBut(id: String?) {
+        val name = copyOf(id)?.name
+        directory.listFiles()?.forEach { file ->
+            if (name == null || (file.name != name && file.name != name + PART_SUFFIX)) {
+                file.delete()
+            }
+        }
+    }
+
+    // The change count starts over with the process, so such a name can come
+    // back for another clip.
+    private fun copyOf(id: String?): File? =
+        id?.takeUnless { it.startsWith(CHANGE_COUNT_PREFIX) }?.let { File(directory, it) }
+
+    private companion object {
+        const val PART_SUFFIX = ".part"
+    }
+}
+
+/**
+ * The image Samsung's own clipboard holds as its newest entry. One UI on
+ * Android 10 puts a screenshot only there, while Android's clipboard goes on
+ * reporting what was copied before it, or nothing.
+ */
+internal class SamsungImageClip private constructor(
+    val id: String,
+    private val descriptor: ParcelFileDescriptor,
+) : Closeable {
+    fun read(maximumBytes: Int): ByteArray? = try {
+        ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { readCapped(it, maximumBytes) }
+    } catch (_: IOException) {
+        null
+    }
+
+    override fun close() {
+        try {
+            descriptor.close()
+        } catch (_: IOException) {
+            // Already closed by a read.
+        }
+    }
+
+    companion object {
+        private const val IMAGE_FORMAT = 2
+
+        /**
+         * Null when [service] is not Samsung's clipboard, or its newest entry
+         * is not an image this app may see.
+         */
+        fun latest(service: Any?): SamsungImageClip? {
+            service ?: return null
+            return try {
+                val clip = service.javaClass
+                    .getMethod("getLatestClip", Int::class.javaPrimitiveType)
+                    .invoke(service, IMAGE_FORMAT) ?: return null
+                val type = clip.javaClass
+                if (type.getMethod("isProtected").invoke(clip) == true) return null
+                val id = type.getMethod("getClipId").invoke(clip) ?: return null
+                // Missing on every other kind of clip, which newer releases
+                // answer with whatever format is asked for.
+                val descriptor = type.getMethod("getImageFileDescriptor").invoke(clip)
+                    as? ParcelFileDescriptor ?: return null
+                SamsungImageClip("android-samsung-$id", descriptor)
+            } catch (_: ReflectiveOperationException) {
+                null
+            } catch (_: RuntimeException) {
+                null
+            }
+        }
+    }
+}
 
 internal fun readClipboardImage(
     clip: ClipData,
@@ -191,8 +330,10 @@ internal fun clipId(description: ClipDescription, changes: Long): String? {
         return null
     }
     val timestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) description.timestamp else 0L
-    return if (timestamp > 0L) "android-$timestamp" else "android-change-$changes"
+    return if (timestamp > 0L) "android-$timestamp" else "$CHANGE_COUNT_PREFIX$changes"
 }
+
+private const val CHANGE_COUNT_PREFIX = "android-change-"
 
 /** The whole stream, or null as soon as it turns out longer than [maximumBytes]. */
 internal fun readCapped(input: InputStream, maximumBytes: Int): ByteArray? {

@@ -8,6 +8,11 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## Unreleased
+
+- On Android, the clipboard image suggestion keeps its preview after OwnTalk is updated or force-stopped. Android takes the access to the copied picture back at that moment and does not give it again, so the suggestion stayed without a preview and without the send button until something else was copied.
+- On older Samsung phones, checked on Android 10, a screenshot is offered as a clipboard image. Samsung keeps it in its own clipboard there, where OwnTalk did not look.
+
 ## 1.4.3 (146) - 23 December 2026
 
 - On Android, sharing into OwnTalk or opening a conversation link reuses the window that owns the attachment queue. A second window could leave attachments unavailable until the first one closed.
