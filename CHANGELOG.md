@@ -8,6 +8,11 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## 1.4.5 (150) - 26 December 2026
+
+- On a computer, the unread number on the app icon changes while the OwnTalk window is minimized or hidden. It used to wait until the window was opened again, so a new message left the icon without a number.
+- On Windows, the number stays on the taskbar button after the window is hidden to the notification area and shown again. The same goes for a restart of the taskbar.
+
 ## 1.4.4 (148) - 25 December 2026
 
 - On Android, the clipboard image suggestion keeps its preview after OwnTalk is updated or force-stopped. Android takes the access to the copied picture back at that moment and does not give it again, so the suggestion stayed without a preview and without the send button until something else was copied. The copy OwnTalk keeps for this goes once the suggestion is answered or the clipboard is emptied, and a picture its source marked as sensitive is not kept at all.

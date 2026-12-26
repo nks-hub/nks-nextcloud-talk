@@ -1,1 +1,1 @@
-Nabídka obrázku ze schránky si na některých telefonech drží náhled i po aktualizaci nebo vynuceném ukončení aplikace a u části starších telefonů nabídne i nový snímek obrazovky. Na některých starších telefonech se aplikace už sama nezavírá krátce po spuštění. Když při otevírání podrobností konverzace vypadne síť, aplikace to už nehlásí jako pád.
+Oprava pro počítače: číslo nepřečtených zpráv na ikoně se mění, i když je okno OwnTalku minimalizované nebo skryté. Dřív se ukázalo až po otevření okna. V telefonu se touto verzí nic nemění.
