@@ -106,6 +106,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
 
+  if (taskbar_badge_ != nullptr &&
+      taskbar_badge_->button_created_message() != 0 &&
+      message == taskbar_badge_->button_created_message()) {
+    taskbar_badge_->Reapply();
+    return 0;
+  }
+
   switch (message) {
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();

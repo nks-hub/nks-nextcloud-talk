@@ -161,12 +161,17 @@ final appIconBadgeUpdaterProvider = Provider<AppIconBadgeUpdater>((ref) {
   return AppIconBadgeUpdater();
 });
 
-/// Watching this provider keeps the OS launcher badge in sync with
-/// [unreadSummaryProvider] for as long as something keeps it alive; the
-/// conversation shell watches it for the app's lifetime.
+/// Watching this provider keeps the OS launcher badge in sync with the unread
+/// counts for as long as something keeps it alive; the conversation shell
+/// watches it for the app's lifetime.
+///
+/// Listens to [unreadCountsProvider] rather than to [unreadSummaryProvider]: a
+/// stream reaches its listeners as it emits, while a computed provider waits
+/// for the next frame, and a minimized window gets none.
 final appIconBadgeSyncProvider = Provider<void>((ref) {
   final updater = ref.watch(appIconBadgeUpdaterProvider);
-  ref.listen<UnreadSummary>(unreadSummaryProvider, (previous, next) {
-    unawaited(updater.update(next.total));
+  ref.listen(unreadCountsProvider, (previous, next) {
+    final counts = UnreadSummary(next.valueOrNull ?? const {});
+    unawaited(updater.update(counts.total));
   }, fireImmediately: true);
 });

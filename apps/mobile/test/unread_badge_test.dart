@@ -376,6 +376,66 @@ void main() {
       await _waitUntil(() => seen.contains(4));
       expect(seen.last, 4);
     });
+
+    testWidgets('keeps up while the window gets no frames', (tester) async {
+      final seen = <int>[];
+      await tester.runAsync(() async {
+        final database = openTestDatabase();
+        final accounts = AccountRepository(database);
+        await accounts.upsertAccount(
+          accountId: 'account-a',
+          serverUrl: 'https://a.example.invalid',
+          loginName: 'alex',
+          serverProductName: 'Nextcloud',
+          createdAt: DateTime.utc(2026, 1, 1),
+        );
+        await _insertConversation(
+          database,
+          accountId: 'account-a',
+          token: 'room-a',
+          unreadMessages: 1,
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appDatabaseProvider.overrideWithValue(database),
+              appIconBadgeUpdaterProvider.overrideWithValue(
+                AppIconBadgeUpdater(
+                  isSupported: () async => true,
+                  updateBadge: (count) async => seen.add(count),
+                ),
+              ),
+            ],
+            child: Consumer(
+              builder: (_, ref, _) {
+                ref.watch(appIconBadgeSyncProvider);
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        final deadline = DateTime.now().add(const Duration(seconds: 2));
+        while (!seen.contains(1) && DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pump();
+        }
+        expect(seen, contains(1));
+
+        // A minimized window: from here on nothing pumps a frame.
+        await (database.update(
+          database.cachedConversations,
+        )..where((row) => row.token.equals('room-a'))).write(
+          const CachedConversationsCompanion(unreadMessages: Value(4)),
+        );
+        try {
+          await _waitUntil(() => seen.contains(4));
+        } finally {
+          await tester.pumpWidget(const SizedBox());
+          await database.close();
+        }
+      });
+      expect(seen.last, 4);
+    });
   });
 }
 

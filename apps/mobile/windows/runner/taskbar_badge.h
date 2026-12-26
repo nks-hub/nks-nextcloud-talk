@@ -35,12 +35,22 @@ class TaskbarBadge {
   // show the same number the taskbar button does.
   void SetObserver(std::function<void(int)> observer);
 
+  // Registered message the shell sends whenever it creates the taskbar button.
+  UINT button_created_message() const { return button_created_message_; }
+
+  // Draws the last reported count again. A new button starts without an
+  // overlay: at startup, after the window was hidden to the notification area
+  // and after Explorer restarted.
+  void Reapply();
+
  private:
   // Returns false when the shell refuses the overlay, which is the normal
   // outcome on a system whose taskbar is not running.
   bool SetCount(int count);
 
   HWND window_;
+  UINT button_created_message_ = 0;
+  int count_ = 0;
   std::function<void(int)> observer_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 };

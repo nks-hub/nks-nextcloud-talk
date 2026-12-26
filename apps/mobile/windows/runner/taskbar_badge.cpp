@@ -110,7 +110,9 @@ HICON CreateBadgedIcon(HICON base, int count) {
 }
 
 TaskbarBadge::TaskbarBadge(flutter::BinaryMessenger* messenger, HWND window)
-    : window_(window) {
+    : window_(window),
+      button_created_message_(
+          ::RegisterWindowMessageW(L"TaskbarButtonCreated")) {
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       messenger, "com.nkshub.nextcloudtalk/taskbar_badge",
       &flutter::StandardMethodCodec::GetInstance());
@@ -127,6 +129,7 @@ TaskbarBadge::TaskbarBadge(flutter::BinaryMessenger* messenger, HWND window)
           result->Error("bad-argument", "setBadge expects an int count");
           return;
         }
+        count_ = *count;
         if (observer_) {
           observer_(*count);
         }
@@ -140,6 +143,12 @@ TaskbarBadge::TaskbarBadge(flutter::BinaryMessenger* messenger, HWND window)
 
 void TaskbarBadge::SetObserver(std::function<void(int)> observer) {
   observer_ = std::move(observer);
+}
+
+void TaskbarBadge::Reapply() {
+  if (count_ > 0) {
+    SetCount(count_);
+  }
 }
 
 TaskbarBadge::~TaskbarBadge() {
