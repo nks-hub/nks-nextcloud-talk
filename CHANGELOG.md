@@ -8,6 +8,10 @@ Builds 17 to 19 have no tag and will not get one: on Play they were replaced by 
 
 Builds 1 and 3 came into being before the closed testing on Play and went only to TestFlight. Their content cannot be broken down item by item: at that time the build number was not raised by a commit, so no boundary in the history leads to them. Only what is documented from App Store Connect is stated for them.
 
+## 1.4.6 (152) - 29 December 2026
+
+- On iPhone and iPad, a message that arrives while OwnTalk is open now shows a notification and plays its sound. Until now iOS showed and played nothing as long as the app was on the screen, even when you were in a different conversation. The conversation you have open still stays quiet.
+
 ## 1.4.5 (150) - 26 December 2026
 
 - On a computer, the unread number on the app icon changes while the OwnTalk window is minimized or hidden. It used to wait until the window was opened again, so a new message left the icon without a number.

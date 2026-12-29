@@ -1,1 +1,1 @@
-Fix for computers: the unread number on the app icon now changes while the OwnTalk window is minimized or hidden. It used to appear only after you opened the window. Nothing changes on phones in this version.
+Fix for iPhone and iPad: when OwnTalk is open and a message arrives in another conversation, you now get a notification with its sound. The phone used to stay silent. Nothing changes on Android or on computers in this version.
