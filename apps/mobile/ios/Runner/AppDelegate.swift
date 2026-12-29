@@ -276,6 +276,19 @@ final class AppleDeepLinkDelivery {
     }
   }
 
+  /// Shows a push that arrives while the app is open. Without an answer here
+  /// iOS drops both the banner and the sound, so a message for any room but
+  /// the one on screen passed unnoticed. The server sends no push for a room
+  /// this user has open, so nothing on screen is announced twice.
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler:
+      @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    completionHandler([.banner, .list, .badge, .sound])
+  }
+
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let channel = FlutterMethodChannel(

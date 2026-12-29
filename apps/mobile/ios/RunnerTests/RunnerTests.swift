@@ -304,6 +304,21 @@ class RunnerTests: XCTestCase {
     )
   }
 
+  func testAPushIsAnnouncedWhileTheAppIsOpen() throws {
+    // UNNotification has no public initializer and the handler never reads it.
+    let notification = try XCTUnwrap(
+      (UNNotification.self as NSObject.Type).init() as? UNNotification
+    )
+    var answers: [UNNotificationPresentationOptions] = []
+
+    AppDelegate().userNotificationCenter(
+      UNUserNotificationCenter.current(),
+      willPresent: notification
+    ) { answers.append($0) }
+
+    XCTAssertEqual(answers, [[.banner, .list, .badge, .sound]])
+  }
+
   func testColdNotificationOpenKeepsTheDecryptingAccount() {
     let delivery = ApplePushNotificationOpenDelivery()
     var emitted: [[String: Any]] = []
